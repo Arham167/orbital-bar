@@ -44,6 +44,7 @@ public partial class WheelWindow : Window
         RenderWheel();
         Show();
         Activate();
+        UpdateSelectionFromCursor();
 
         var ease = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut };
         var dur = TimeSpan.FromMilliseconds(140);
@@ -55,18 +56,20 @@ public partial class WheelWindow : Window
     public void CloseAndActivate()
     {
         if (!IsVisible) return;
-        Hide();
+        UpdateSelectionFromCursor();
 
         if (_selectedIndex >= 0 && _selectedIndex < _slots.Count)
         {
             var slot = _slots[_selectedIndex];
             if (slot.Label == "Desktop" && slot.Pinned == null && slot.Hwnd == IntPtr.Zero)
             {
+                Hide();
                 // Win + D minimizes all windows to show Desktop
                 keybd_event(0x5B, 0, 0, UIntPtr.Zero);
                 keybd_event(0x44, 0, 0, UIntPtr.Zero);
                 keybd_event(0x44, 0, 0x0002, UIntPtr.Zero);
                 keybd_event(0x5B, 0, 0x0002, UIntPtr.Zero);
+                return;
             }
             else if (slot.Pinned != null)
             {
@@ -77,6 +80,8 @@ public partial class WheelWindow : Window
                 PinnedAppsService.LaunchOrFocus(new PinnedApp { Label = slot.Label }, slot.Hwnd);
             }
         }
+
+        Hide();
     }
 
     private void BuildSlots()
@@ -252,9 +257,20 @@ public partial class WheelWindow : Window
 
     private void OnMouseMove(object sender, MouseEventArgs e)
     {
+        UpdateSelectionFromPoint(e.GetPosition(this));
+    }
+
+    private void UpdateSelectionFromCursor()
+    {
+        if (!GetCursorPos(out var pt)) return;
+        var pos = PointFromScreen(new Point(pt.X, pt.Y));
+        UpdateSelectionFromPoint(pos);
+    }
+
+    private void UpdateSelectionFromPoint(Point pos)
+    {
         if (_slots.Count == 0) return;
 
-        var pos = e.GetPosition(this);
         double dx = pos.X - Width / 2.0;
         double dy = pos.Y - Height / 2.0;
         double dist = Math.Sqrt(dx * dx + dy * dy);
@@ -435,6 +451,17 @@ public partial class WheelWindow : Window
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct POINT
+    {
+        public int X;
+        public int Y;
+    }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetCursorPos(out POINT lpPoint);
 
     [DllImport("user32.dll")]
     private static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);

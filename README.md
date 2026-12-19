@@ -4,6 +4,13 @@
 
 A lightweight (~15–30 MB RAM) custom Windows 11 taskbar replacement, GTA V-style radial app wheel, Bento app launcher, and ModernFlyouts-style Volume/Media OSD built in **C# (.NET 8) + WPF**.
 
+![OrbitalBar Idle](Assets/bar-idle.png)
+![OrbitalBar Media Playing](Assets/bar-media.png)
+![OrbitalBar Radial Wheel (Idle)](Assets/wheel-idle.jpg)
+![OrbitalBar Radial Wheel (Selected)](Assets/wheel.jpg)
+![OrbitalBar OSD Flyout (Media)](Assets/osd-media.jpg)
+![OrbitalBar OSD Flyout (Idle)](Assets/osd-idle.png)
+
 ## Features
 
 - **Minimal Floating Glass Pill (Bottom Edge):**

@@ -2,10 +2,16 @@ using System;
 using System.Diagnostics;
 using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
+using System.Windows.Media;
 
 namespace Taskbar.Services;
 
-public readonly record struct MediaSnapshot(bool IsPlaying, string Title, string ExePath = "");
+public readonly record struct MediaSnapshot(
+    bool IsPlaying,
+    string Title,
+    string ExePath = "",
+    string Artist = "",
+    ImageSource? Thumbnail = null);
 
 /// <summary>
 /// Detects processes actively outputting audio via WASAPI (IAudioSessionManager2 + IAudioMeterInformation),
@@ -32,6 +38,11 @@ public static class MediaService
     }
 
     public static MediaSnapshot ReadActiveMedia()
+    {
+        return ReadWasapiMedia();
+    }
+
+    private static MediaSnapshot ReadWasapiMedia()
     {
         try
         {
@@ -89,7 +100,7 @@ public static class MediaService
                                                 }
                                             }
                                             if (string.IsNullOrWhiteSpace(title)) title = proc.ProcessName;
-                                            if (title.Length > 24) title = title[..23] + "…";
+                                            if (title.Length > 45) title = title[..44] + "…";
                                             string exe = "";
                                             try { exe = proc.MainModule?.FileName ?? ""; } catch { }
                                             return new MediaSnapshot(true, title, exe);

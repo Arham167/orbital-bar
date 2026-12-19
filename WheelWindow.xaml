@@ -16,7 +16,8 @@
         </Grid.RenderTransform>
 
         <!-- Slices & Icons Canvas (open GTA V donut ring) -->
-        <Canvas x:Name="WheelCanvas" Width="460" Height="460" Background="Transparent" />
+        <!-- Alpha=1 (#01000000) keeps the entire 460x460 area hit-testable on a layered window -->
+        <Canvas x:Name="WheelCanvas" Width="460" Height="460" Background="#01000000" />
 
         <!-- Center Hub -->
         <Ellipse Width="96" Height="96"

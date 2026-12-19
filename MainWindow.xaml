@@ -9,37 +9,43 @@
         Background="Transparent"
         Topmost="True"
         ShowInTaskbar="False"
-        ResizeMode="NoResize">
-    <Border x:Name="PillBorder"
-            CornerRadius="20"
-            Margin="8"
-            BorderThickness="1"
-            Padding="16,0"
-            Opacity="0"
-            RenderTransformOrigin="0.5,1">
-        <Border.RenderTransform>
-            <TranslateTransform x:Name="PillTranslate" Y="24" />
-        </Border.RenderTransform>
-        <Border.Background>
-            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                <GradientStop Color="#C420222A" Offset="0" />
-                <GradientStop Color="#A6121318" Offset="1" />
-            </LinearGradientBrush>
-        </Border.Background>
-        <Border.BorderBrush>
-            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                <GradientStop Color="#66FFFFFF" Offset="0" />
-                <GradientStop Color="#14FFFFFF" Offset="1" />
-            </LinearGradientBrush>
-        </Border.BorderBrush>
-        <Border.Effect>
-            <DropShadowEffect Color="Black" BlurRadius="14" ShadowDepth="2" Opacity="0.55" />
-        </Border.Effect>
+        ResizeMode="NoResize"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        RenderOptions.BitmapScalingMode="HighQuality">
+    <Grid Margin="8">
+        <!-- Separate shadow layer so DropShadowEffect does not blur bar text -->
+        <Border CornerRadius="20" Background="#FF121318">
+            <Border.Effect>
+                <DropShadowEffect Color="Black" BlurRadius="14" ShadowDepth="2" Opacity="0.55" />
+            </Border.Effect>
+        </Border>
+        <Border x:Name="PillBorder"
+                CornerRadius="20"
+                BorderThickness="1"
+                Padding="16,0"
+                Opacity="0"
+                RenderTransformOrigin="0.5,1">
+            <Border.RenderTransform>
+                <TranslateTransform x:Name="PillTranslate" Y="24" />
+            </Border.RenderTransform>
+            <Border.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                    <GradientStop Color="#E620222A" Offset="0" />
+                    <GradientStop Color="#DC121318" Offset="1" />
+                </LinearGradientBrush>
+            </Border.Background>
+            <Border.BorderBrush>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                    <GradientStop Color="#66FFFFFF" Offset="0" />
+                    <GradientStop Color="#14FFFFFF" Offset="1" />
+                </LinearGradientBrush>
+            </Border.BorderBrush>
         <Grid>
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
             <!-- LEFT: Media + Volume -->
@@ -59,7 +65,9 @@
                     <TextBlock x:Name="MediaText"
                                Foreground="#E6FFFFFF"
                                FontFamily="Segoe UI Variable Text, Segoe UI"
-                               FontSize="11.5"
+                               FontSize="12.5"
+                               MaxWidth="145"
+                               TextTrimming="CharacterEllipsis"
                                Text="▶ Media" />
                 </Border>
 
@@ -80,7 +88,7 @@
                                    ToolTip="Volume Down" />
                         <TextBlock x:Name="VolumeText"
                                    Foreground="#E6FFFFFF"
-                                   FontSize="11.5"
+                                   FontSize="12.5"
                                    Padding="4,0"
                                    Cursor="Hand"
                                    MouseLeftButtonUp="VolumePill_Click"
@@ -105,38 +113,53 @@
                        VerticalAlignment="Center"
                        Foreground="#F2FFFFFF"
                        FontFamily="Segoe UI Variable Display, Segoe UI"
-                       FontSize="12.5"
+                       FontSize="13.5"
                        FontWeight="Medium"
                        Typography.NumeralAlignment="Tabular"
+                       Cursor="Hand"
+                       MouseLeftButtonUp="ClockText_Click"
+                       ToolTip="Open Calendar"
                        Text="00:00" />
 
-            <!-- RIGHT: Wi-Fi | BT | Battery + CPU + Restore & Exit -->
-            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                <TextBlock x:Name="WifiText"
-                           VerticalAlignment="Center"
-                           Foreground="#CCFFFFFF"
-                           FontSize="11.5"
-                           Cursor="Hand"
-                           MouseLeftButtonUp="WifiText_Click"
-                           ToolTip="Open Network Flyout"
-                           Text="Wi-Fi" />
-                <TextBlock Text="|" Foreground="#33FFFFFF" FontSize="11" Margin="8,0" VerticalAlignment="Center" />
-                <TextBlock x:Name="BtText"
-                           VerticalAlignment="Center"
-                           Foreground="#CCFFFFFF"
-                           FontSize="11.5"
-                           Cursor="Hand"
-                           MouseLeftButtonUp="BtText_Click"
-                           ToolTip="Toggle Bluetooth"
-                           Text="BT" />
-                <TextBlock Text="|" Foreground="#33FFFFFF" FontSize="11" Margin="8,0" VerticalAlignment="Center" />
-                <TextBlock x:Name="BatteryText"
-                           VerticalAlignment="Center"
-                           Foreground="#CCFFFFFF"
-                           FontSize="11.5"
-                           Typography.NumeralAlignment="Tabular"
-                           Margin="0,0,10,0"
-                           Text="100%" />
+            <!-- RIGHT: Status Pill (Wi-Fi / BT / Battery) + CPU + Compact Exit -->
+            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
+                <Border VerticalAlignment="Center"
+                        Background="#14FFFFFF"
+                        BorderBrush="#1AFFFFFF"
+                        BorderThickness="1"
+                        CornerRadius="12"
+                        Padding="10,4"
+                        Margin="0,0,8,0">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock x:Name="WifiText"
+                                   VerticalAlignment="Center"
+                                   Foreground="#CCFFFFFF"
+                                   FontSize="12.5"
+                                   Cursor="Hand"
+                                   MouseLeftButtonUp="WifiText_Click"
+                                   ToolTip="Toggle Quick Settings (Wi-Fi)"
+                                   Margin="0,0,10,0"
+                                   Text="Wi-Fi" />
+                        <TextBlock x:Name="BtText"
+                                   VerticalAlignment="Center"
+                                   Foreground="#CCFFFFFF"
+                                   FontSize="12.5"
+                                   Cursor="Hand"
+                                   MouseLeftButtonUp="BtText_Click"
+                                   ToolTip="Toggle Bluetooth"
+                                   Margin="0,0,10,0"
+                                   Text="BT" />
+                        <TextBlock x:Name="BatteryText"
+                                   VerticalAlignment="Center"
+                                   Foreground="#CCFFFFFF"
+                                   FontSize="12.5"
+                                   Cursor="Hand"
+                                   MouseLeftButtonUp="BatteryText_Click"
+                                   ToolTip="Open Battery Settings"
+                                   Typography.NumeralAlignment="Tabular"
+                                   Text="100%" />
+                    </StackPanel>
+                </Border>
 
                 <Border x:Name="StatsPill"
                         VerticalAlignment="Center"
@@ -153,7 +176,7 @@
                     <TextBlock x:Name="CompactStatsText"
                                Foreground="#CCFFFFFF"
                                FontFamily="Segoe UI Variable Text, Segoe UI"
-                               FontSize="11.5"
+                               FontSize="12.5"
                                Typography.NumeralAlignment="Tabular"
                                Text="CPU 0%" />
                 </Border>
@@ -162,11 +185,18 @@
                         Click="KillSwitchButton_Click"
                         ToolTip="Restore Windows Taskbar &amp; Exit"
                         Foreground="#F2FFFFFF"
-                        Padding="10,5"
+                        Width="28"
+                        Height="26"
                         VerticalAlignment="Center"
-                        FontSize="11"
-                        Cursor="Hand"
-                        Content="Restore &amp; Exit">
+                        Cursor="Hand">
+                    <Path Data="M7,1.5 L7,6.5 M4.2,3 A5,5 0 1 0 9.8,3"
+                          Width="14"
+                          Height="14"
+                          Stretch="None"
+                          Stroke="#F2FFFFFF"
+                          StrokeThickness="1.6"
+                          StrokeStartLineCap="Round"
+                          StrokeEndLineCap="Round" />
                     <Button.Template>
                         <ControlTemplate TargetType="Button">
                             <Border x:Name="BtnBorder"
@@ -270,4 +300,5 @@
             </Popup>
         </Grid>
     </Border>
+    </Grid>
 </Window>

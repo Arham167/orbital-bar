@@ -174,8 +174,7 @@ public static class PinnedAppsService
     {
         if (existingHwnd != IntPtr.Zero)
         {
-            if (IsIconic(existingHwnd)) ShowWindow(existingHwnd, 9 /* SW_RESTORE */);
-            SetForegroundWindow(existingHwnd);
+            ForceForegroundWindow(existingHwnd);
             return;
         }
 
@@ -254,6 +253,51 @@ public static class PinnedAppsService
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool IsIconic(IntPtr hWnd);
+
+    private static void ForceForegroundWindow(IntPtr hWnd)
+    {
+        if (IsIconic(hWnd))
+            ShowWindow(hWnd, 9 /* SW_RESTORE */);
+        else
+            ShowWindow(hWnd, 5 /* SW_SHOW */);
+
+        uint currentThread = GetCurrentThreadId();
+        uint targetThread = GetWindowThreadProcessId(hWnd, out _);
+        uint fgThread = 0;
+        IntPtr fgWnd = GetForegroundWindow();
+        if (fgWnd != IntPtr.Zero)
+            fgThread = GetWindowThreadProcessId(fgWnd, out _);
+
+        bool attachedFg = fgThread != 0 && fgThread != currentThread && AttachThreadInput(currentThread, fgThread, true);
+        bool attachedTarget = targetThread != 0 && targetThread != currentThread && targetThread != fgThread && AttachThreadInput(currentThread, targetThread, true);
+        try
+        {
+            BringWindowToTop(hWnd);
+            SetForegroundWindow(hWnd);
+        }
+        finally
+        {
+            if (attachedTarget) AttachThreadInput(currentThread, targetThread, false);
+            if (attachedFg) AttachThreadInput(currentThread, fgThread, false);
+        }
+    }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+    [DllImport("kernel32.dll")]
+    private static extern uint GetCurrentThreadId();
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, [MarshalAs(UnmanagedType.Bool)] bool fAttach);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool BringWindowToTop(IntPtr hWnd);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

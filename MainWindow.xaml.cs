@@ -154,11 +154,29 @@ public partial class MainWindow : Window
         BtText.Text = bt.IsOn ? $"🔵 {bt.Label}" : $"○ {bt.Label}";
     }
 
+    private void ClockText_Click(object sender, MouseButtonEventArgs e)
+    {
+        // Win + N opens the Windows 11 Notification Center + Calendar flyout
+        keybd_event(0x5B /* VK_LWIN */, 0, 0, UIntPtr.Zero);
+        keybd_event(0x4E /* N */, 0, 0, UIntPtr.Zero);
+        keybd_event(0x4E, 0, 0x0002, UIntPtr.Zero);
+        keybd_event(0x5B, 0, 0x0002, UIntPtr.Zero);
+    }
+
     private void WifiText_Click(object sender, MouseButtonEventArgs e)
+    {
+        // Win + A toggles Windows 11 Quick Settings (Wi-Fi, Bluetooth, etc.)
+        keybd_event(0x5B /* VK_LWIN */, 0, 0, UIntPtr.Zero);
+        keybd_event(0x41 /* A */, 0, 0, UIntPtr.Zero);
+        keybd_event(0x41, 0, 0x0002, UIntPtr.Zero);
+        keybd_event(0x5B, 0, 0x0002, UIntPtr.Zero);
+    }
+
+    private void BatteryText_Click(object sender, MouseButtonEventArgs e)
     {
         try
         {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-availablenetworks:") { UseShellExecute = true });
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:batterysaver") { UseShellExecute = true });
         }
         catch
         {
