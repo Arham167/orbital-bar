@@ -1,0 +1,262 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+namespace Taskbar.Services;
+
+public sealed class PinnedApp
+{
+    public string Label { get; set; } = "";
+    public string ExePath { get; set; } = "";
+    public string Args { get; set; } = "";
+    public string WorkingDir { get; set; } = "";
+}
+
+public static class PinnedAppsService
+{
+    private static readonly string ConfigPath = Path.Combine(AppContext.BaseDirectory, "pinned.json");
+    private static readonly JsonSerializerOptions JsonOpts = new() { WriteIndented = true };
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, ImageSource?> IconCache = new(StringComparer.OrdinalIgnoreCase);
+
+    public static List<PinnedApp> Load()
+    {
+        try
+        {
+            if (File.Exists(ConfigPath))
+            {
+                var json = File.ReadAllText(ConfigPath);
+                var list = JsonSerializer.Deserialize<List<PinnedApp>>(json);
+                if (list is { Count: > 0 }) return list;
+            }
+        }
+        catch
+        {
+            // Fall back to defaults
+        }
+
+        var defaults = new List<PinnedApp>();
+        Save(defaults);
+        return defaults;
+    }
+
+    public static void Save(List<PinnedApp> apps)
+    {
+        try
+        {
+            File.WriteAllText(ConfigPath, JsonSerializer.Serialize(apps, JsonOpts));
+        }
+        catch
+        {
+            // Ignore write errors
+        }
+    }
+
+    public static ImageSource? GetIcon(string exePath)
+    {
+        if (string.IsNullOrWhiteSpace(exePath)) return null;
+        return IconCache.GetOrAdd(exePath, ExtractIconUncached);
+    }
+
+    private static ImageSource? ExtractIconUncached(string exePath)
+    {
+
+        // UWP / Microsoft Store apps store their logos as PNGs in Assets\ rather than inside the .exe
+        if (exePath.Contains("WindowsApps", StringComparison.OrdinalIgnoreCase))
+        {
+            var uwpIcon = TryGetUwpLogo(exePath);
+            if (uwpIcon != null) return uwpIcon;
+        }
+
+        try
+        {
+            var shinfo = new ShFileInfo();
+            SHGetFileInfo(exePath, 0, ref shinfo, (uint)Marshal.SizeOf(shinfo), 0x100 /* SHGFI_ICON */ | 0x0 /* SHGFI_LARGEICON */);
+            if (shinfo.hIcon == IntPtr.Zero) return null;
+            try
+            {
+                var src = Imaging.CreateBitmapSourceFromHIcon(shinfo.hIcon, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+                src.Freeze();
+                return src;
+            }
+            finally
+            {
+                DestroyIcon(shinfo.hIcon);
+            }
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static ImageSource? TryGetUwpLogo(string exePath)
+    {
+        try
+        {
+            var dir = Path.GetDirectoryName(exePath);
+            if (string.IsNullOrEmpty(dir)) return null;
+
+            var assetsDir = Path.Combine(dir, "Assets");
+            if (!Directory.Exists(assetsDir)) return null;
+
+            string? best = null;
+            foreach (var file in Directory.EnumerateFiles(assetsDir, "*.png"))
+            {
+                var name = Path.GetFileName(file);
+                if (name.Contains("Square44x44Logo", StringComparison.OrdinalIgnoreCase) ||
+                    name.Contains("AppList", StringComparison.OrdinalIgnoreCase) ||
+                    name.Contains("Logo", StringComparison.OrdinalIgnoreCase))
+                {
+                    best = file;
+                    if (name.Contains("targetsize-48", StringComparison.OrdinalIgnoreCase) ||
+                        name.Contains("scale-200", StringComparison.OrdinalIgnoreCase))
+                        break;
+                }
+            }
+
+            if (best != null)
+            {
+                var bmp = new BitmapImage();
+                bmp.BeginInit();
+                bmp.UriSource = new Uri(best, UriKind.Absolute);
+                bmp.CacheOption = BitmapCacheOption.OnLoad;
+                bmp.EndInit();
+                bmp.Freeze();
+                return bmp;
+            }
+        }
+        catch { }
+        return null;
+    }
+
+    public static string GetProcessCommandLine(int pid)
+    {
+        IntPtr hProc = OpenProcess(0x1000 /* PROCESS_QUERY_LIMITED_INFORMATION */, false, pid);
+        if (hProc == IntPtr.Zero) return "";
+        try
+        {
+            int size = 4096;
+            IntPtr buffer = Marshal.AllocHGlobal(size);
+            try
+            {
+                int status = NtQueryInformationProcess(hProc, 60 /* ProcessCommandLineInformation */, buffer, size, out int returnLen);
+                if (status == 0)
+                {
+                    var us = Marshal.PtrToStructure<UnicodeString>(buffer);
+                    if (us.Buffer != IntPtr.Zero && us.Length > 0)
+                        return Marshal.PtrToStringUni(us.Buffer, us.Length / 2) ?? "";
+                }
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(buffer);
+            }
+        }
+        catch
+        {
+            // Ignore
+        }
+        finally
+        {
+            CloseHandle(hProc);
+        }
+        return "";
+    }
+
+    public static void LaunchOrFocus(PinnedApp app, IntPtr existingHwnd = default)
+    {
+        if (existingHwnd != IntPtr.Zero)
+        {
+            if (IsIconic(existingHwnd)) ShowWindow(existingHwnd, 9 /* SW_RESTORE */);
+            SetForegroundWindow(existingHwnd);
+            return;
+        }
+
+        try
+        {
+            if (app.ExePath.Contains("WindowsApps", StringComparison.OrdinalIgnoreCase))
+            {
+                // UWP apps cannot be launched directly from WindowsApps\; use shell:AppsFolder via Get-StartApps
+                var cleanName = app.Label.Replace(".Root", "", StringComparison.OrdinalIgnoreCase).Trim();
+                var psiUwp = new ProcessStartInfo("powershell", $"-NoProfile -WindowStyle Hidden -Command \"$a = Get-StartApps | ? {{ $_.Name -like '*{cleanName}*' }} | select -First 1; if ($a) {{ Start-Process explorer.exe ('shell:AppsFolder\\' + $a.AppID) }}\"")
+                {
+                    CreateNoWindow = true,
+                    UseShellExecute = false
+                };
+                Process.Start(psiUwp);
+                return;
+            }
+
+            var psi = new ProcessStartInfo
+            {
+                FileName = app.ExePath,
+                Arguments = app.Args,
+                UseShellExecute = true
+            };
+            if (!string.IsNullOrWhiteSpace(app.WorkingDir))
+                psi.WorkingDirectory = app.WorkingDir;
+            Process.Start(psi);
+        }
+        catch
+        {
+            // Ignore launch errors
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct UnicodeString
+    {
+        public ushort Length;
+        public ushort MaximumLength;
+        public IntPtr Buffer;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct ShFileInfo
+    {
+        public IntPtr hIcon;
+        public int iIcon;
+        public uint dwAttributes;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
+        public string szDisplayName;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 80)]
+        public string szTypeName;
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr SHGetFileInfo(string pszPath, uint dwFileAttributes, ref ShFileInfo psfi, uint cbFileInfo, uint uFlags);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool DestroyIcon(IntPtr hIcon);
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr OpenProcess(uint dwDesiredAccess, [MarshalAs(UnmanagedType.Bool)] bool bInheritHandle, int dwProcessId);
+
+    [DllImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CloseHandle(IntPtr hObject);
+
+    [DllImport("ntdll.dll")]
+    private static extern int NtQueryInformationProcess(IntPtr processHandle, int processInformationClass, IntPtr processInformation, int processInformationLength, out int returnLength);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsIconic(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+}
+

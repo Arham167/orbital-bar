@@ -1,0 +1,206 @@
+using System;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Windows.Threading;
+
+namespace Taskbar.Native;
+
+/// <summary>
+/// Global low-level keyboard hook for Tab hold-vs-tap:
+/// - Quick tap (&lt; 200ms) injects a normal Tab keypress.
+/// - Hold (&gt;= 200ms) fires OnHoldStart / OnHoldEnd for the radial wheel.
+/// - Alt+Tab, Ctrl+Tab, Shift+Tab, Win+Tab pass through untouched.
+/// </summary>
+public sealed class KeyboardHook : IDisposable
+{
+    private const int WhKeyboardLl = 13;
+    private const int WmKeydown = 0x0100;
+    private const int WmKeyup = 0x0101;
+    private const int VkTab = 0x09;
+    private const int VkLWin = 0x5B;
+    private const int VkControl = 0x11;
+    private const uint InjectedTag = 0x54414200;
+
+    private readonly LowLevelKeyboardProc _proc;
+    private readonly DispatcherTimer _holdTimer;
+    private IntPtr _hookId;
+    private bool _tabDown;
+    private bool _holdTriggered;
+    private bool _winDown;
+    private bool _winComboUsed;
+
+    public event Action? OnHoldStart;
+    public event Action? OnHoldEnd;
+    public event Action? OnWinTap;
+    public event Action? OnAltSpace;
+    public event Action? OnMediaOrVolumeKey;
+
+    public KeyboardHook()
+    {
+        _proc = HookCallback;
+        _holdTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
+        _holdTimer.Tick += (_, _) =>
+        {
+            _holdTimer.Stop();
+            if (_tabDown && !_holdTriggered)
+            {
+                _holdTriggered = true;
+                OnHoldStart?.Invoke();
+            }
+        };
+    }
+
+    public void Start()
+    {
+        using var curProcess = Process.GetCurrentProcess();
+        using var curModule = curProcess.MainModule!;
+        _hookId = SetWindowsHookEx(WhKeyboardLl, _proc, GetModuleHandle(curModule.ModuleName), 0);
+    }
+
+    private IntPtr HookCallback(int nCode, IntPtr wParam, IntPtr lParam)
+    {
+        if (nCode >= 0)
+        {
+            var info = Marshal.PtrToStructure<KbdLlHookStruct>(lParam);
+            int msg = wParam.ToInt32();
+
+            // Hardware Volume keys -> handle ourselves so native Windows Volume OSD never pops up
+            if (msg == WmKeydown && info.vkCode is 0xAD or 0xAE or 0xAF)
+            {
+                uint vk = info.vkCode;
+                Dispatcher.CurrentDispatcher.BeginInvoke(() =>
+                {
+                    if (vk == 0xAD) Taskbar.Services.VolumeService.ToggleMute();
+                    else if (vk == 0xAE) Taskbar.Services.VolumeService.AdjustVolume(-0.02f);
+                    else if (vk == 0xAF) Taskbar.Services.VolumeService.AdjustVolume(0.02f);
+                    OnMediaOrVolumeKey?.Invoke();
+                });
+                return (IntPtr)1;
+            }
+
+            // Hardware Media keys -> trigger OSD HUD
+            if (msg == WmKeydown && info.vkCode is 0xB0 or 0xB1 or 0xB3)
+            {
+                Dispatcher.CurrentDispatcher.BeginInvoke(() => OnMediaOrVolumeKey?.Invoke());
+            }
+
+            // LWin solo tap -> inject silent Ctrl tap so Start Menu cancels without Win sticking
+            if (info.vkCode == VkLWin && (uint)info.dwExtraInfo != InjectedTag)
+            {
+                if (msg == WmKeydown && !_winDown)
+                {
+                    _winDown = true;
+                    _winComboUsed = false;
+                }
+                else if (msg == WmKeyup && _winDown)
+                {
+                    _winDown = false;
+                    if (!_winComboUsed)
+                    {
+                        keybd_event((byte)VkControl, 0, 0, (UIntPtr)InjectedTag);
+                        keybd_event((byte)VkControl, 0, 0x0002, (UIntPtr)InjectedTag);
+                        Dispatcher.CurrentDispatcher.BeginInvoke(() => OnWinTap?.Invoke());
+                    }
+                }
+            }
+            else if (_winDown && msg == WmKeydown && (uint)info.dwExtraInfo != InjectedTag)
+            {
+                _winComboUsed = true;
+            }
+
+            // Ctrl + Space -> custom Launcher (avoids Windows Alt+Space system menu)
+            if (msg == WmKeydown && info.vkCode == 0x20 /* VK_SPACE */ && (GetAsyncKeyState(0x11) & 0x8000) != 0)
+            {
+                Dispatcher.CurrentDispatcher.BeginInvoke(() => OnAltSpace?.Invoke());
+                return (IntPtr)1;
+            }
+
+            if (info.vkCode == VkTab && (uint)info.dwExtraInfo != InjectedTag)
+            {
+                bool modifiersHeld =
+                    (GetAsyncKeyState(0x12) & 0x8000) != 0 || // Alt
+                    (GetAsyncKeyState(0x11) & 0x8000) != 0 || // Ctrl
+                    (GetAsyncKeyState(0x10) & 0x8000) != 0 || // Shift
+                    (GetAsyncKeyState(0x5B) & 0x8000) != 0;   // LWin
+
+                if (!modifiersHeld)
+                {
+                    if (msg == WmKeydown)
+                    {
+                        if (!_tabDown)
+                        {
+                            _tabDown = true;
+                            _holdTriggered = false;
+                            _holdTimer.Start();
+                        }
+                        return (IntPtr)1; // Swallow until we know if tap or hold
+                    }
+                    if (msg == WmKeyup && _tabDown)
+                    {
+                        _tabDown = false;
+                        _holdTimer.Stop();
+                        if (_holdTriggered)
+                        {
+                            _holdTriggered = false;
+                            OnHoldEnd?.Invoke();
+                        }
+                        else
+                        {
+                            SendTabTap();
+                        }
+                        return (IntPtr)1;
+                    }
+                }
+            }
+        }
+        return CallNextHookEx(_hookId, nCode, wParam, lParam);
+    }
+
+    private static void SendTabTap()
+    {
+        keybd_event((byte)VkTab, 0, 0, (UIntPtr)InjectedTag);
+        keybd_event((byte)VkTab, 0, 0x0002 /* KEYEVENTF_KEYUP */, (UIntPtr)InjectedTag);
+    }
+
+    public void Dispose()
+    {
+        _holdTimer.Stop();
+        if (_hookId != IntPtr.Zero)
+        {
+            UnhookWindowsHookEx(_hookId);
+            _hookId = IntPtr.Zero;
+        }
+    }
+
+    private delegate IntPtr LowLevelKeyboardProc(int nCode, IntPtr wParam, IntPtr lParam);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct KbdLlHookStruct
+    {
+        public uint vkCode;
+        public uint scanCode;
+        public uint flags;
+        public uint time;
+        public IntPtr dwExtraInfo;
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern IntPtr SetWindowsHookEx(int idHook, LowLevelKeyboardProc lpfn, IntPtr hMod, uint dwThreadId);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool UnhookWindowsHookEx(IntPtr hhk);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr GetModuleHandle(string lpModuleName);
+
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int vKey);
+
+    [DllImport("user32.dll")]
+    private static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+}
+

@@ -1,0 +1,273 @@
+<Window x:Class="Taskbar.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Taskbar"
+        Height="56"
+        Width="820"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ResizeMode="NoResize">
+    <Border x:Name="PillBorder"
+            CornerRadius="20"
+            Margin="8"
+            BorderThickness="1"
+            Padding="16,0"
+            Opacity="0"
+            RenderTransformOrigin="0.5,1">
+        <Border.RenderTransform>
+            <TranslateTransform x:Name="PillTranslate" Y="24" />
+        </Border.RenderTransform>
+        <Border.Background>
+            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Color="#C420222A" Offset="0" />
+                <GradientStop Color="#A6121318" Offset="1" />
+            </LinearGradientBrush>
+        </Border.Background>
+        <Border.BorderBrush>
+            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#66FFFFFF" Offset="0" />
+                <GradientStop Color="#14FFFFFF" Offset="1" />
+            </LinearGradientBrush>
+        </Border.BorderBrush>
+        <Border.Effect>
+            <DropShadowEffect Color="Black" BlurRadius="14" ShadowDepth="2" Opacity="0.55" />
+        </Border.Effect>
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <!-- LEFT: Media + Volume -->
+            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                <Border x:Name="MediaPill"
+                        VerticalAlignment="Center"
+                        Background="#14FFFFFF"
+                        BorderBrush="#1AFFFFFF"
+                        BorderThickness="1"
+                        CornerRadius="12"
+                        Padding="10,4"
+                        Margin="0,0,8,0"
+                        Cursor="Hand"
+                        MouseLeftButtonUp="MediaPill_Click"
+                        MouseRightButtonUp="MediaPill_RightClick"
+                        ToolTip="Left-click: Play/Pause • Right-click: Media Flyout">
+                    <TextBlock x:Name="MediaText"
+                               Foreground="#E6FFFFFF"
+                               FontFamily="Segoe UI Variable Text, Segoe UI"
+                               FontSize="11.5"
+                               Text="▶ Media" />
+                </Border>
+
+                <Border x:Name="VolumePill"
+                        VerticalAlignment="Center"
+                        Background="#14FFFFFF"
+                        BorderBrush="#1AFFFFFF"
+                        BorderThickness="1"
+                        CornerRadius="12"
+                        Padding="6,3">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="−"
+                                   Foreground="#CCFFFFFF"
+                                   FontSize="12"
+                                   Padding="4,0"
+                                   Cursor="Hand"
+                                   MouseLeftButtonUp="VolumeDown_Click"
+                                   ToolTip="Volume Down" />
+                        <TextBlock x:Name="VolumeText"
+                                   Foreground="#E6FFFFFF"
+                                   FontSize="11.5"
+                                   Padding="4,0"
+                                   Cursor="Hand"
+                                   MouseLeftButtonUp="VolumePill_Click"
+                                   ToolTip="Click to Mute / Unmute"
+                                   Typography.NumeralAlignment="Tabular"
+                                   Text="Vol 50%" />
+                        <TextBlock Text="+"
+                                   Foreground="#CCFFFFFF"
+                                   FontSize="12"
+                                   Padding="4,0"
+                                   Cursor="Hand"
+                                   MouseLeftButtonUp="VolumeUp_Click"
+                                   ToolTip="Volume Up" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <!-- CENTER: Clock & Date -->
+            <TextBlock x:Name="ClockText"
+                       Grid.Column="1"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center"
+                       Foreground="#F2FFFFFF"
+                       FontFamily="Segoe UI Variable Display, Segoe UI"
+                       FontSize="12.5"
+                       FontWeight="Medium"
+                       Typography.NumeralAlignment="Tabular"
+                       Text="00:00" />
+
+            <!-- RIGHT: Wi-Fi | BT | Battery + CPU + Restore & Exit -->
+            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock x:Name="WifiText"
+                           VerticalAlignment="Center"
+                           Foreground="#CCFFFFFF"
+                           FontSize="11.5"
+                           Cursor="Hand"
+                           MouseLeftButtonUp="WifiText_Click"
+                           ToolTip="Open Network Flyout"
+                           Text="Wi-Fi" />
+                <TextBlock Text="|" Foreground="#33FFFFFF" FontSize="11" Margin="8,0" VerticalAlignment="Center" />
+                <TextBlock x:Name="BtText"
+                           VerticalAlignment="Center"
+                           Foreground="#CCFFFFFF"
+                           FontSize="11.5"
+                           Cursor="Hand"
+                           MouseLeftButtonUp="BtText_Click"
+                           ToolTip="Toggle Bluetooth"
+                           Text="BT" />
+                <TextBlock Text="|" Foreground="#33FFFFFF" FontSize="11" Margin="8,0" VerticalAlignment="Center" />
+                <TextBlock x:Name="BatteryText"
+                           VerticalAlignment="Center"
+                           Foreground="#CCFFFFFF"
+                           FontSize="11.5"
+                           Typography.NumeralAlignment="Tabular"
+                           Margin="0,0,10,0"
+                           Text="100%" />
+
+                <Border x:Name="StatsPill"
+                        VerticalAlignment="Center"
+                        Background="#14FFFFFF"
+                        BorderBrush="#1AFFFFFF"
+                        BorderThickness="1"
+                        CornerRadius="12"
+                        Padding="10,4"
+                        Margin="0,0,8,0"
+                        Cursor="Hand"
+                        MouseEnter="StatsPill_MouseEnter"
+                        MouseLeave="StatsPill_MouseLeave"
+                        PreviewMouseLeftButtonDown="StatsPill_Click">
+                    <TextBlock x:Name="CompactStatsText"
+                               Foreground="#CCFFFFFF"
+                               FontFamily="Segoe UI Variable Text, Segoe UI"
+                               FontSize="11.5"
+                               Typography.NumeralAlignment="Tabular"
+                               Text="CPU 0%" />
+                </Border>
+
+                <Button x:Name="KillSwitchButton"
+                        Click="KillSwitchButton_Click"
+                        ToolTip="Restore Windows Taskbar &amp; Exit"
+                        Foreground="#F2FFFFFF"
+                        Padding="10,5"
+                        VerticalAlignment="Center"
+                        FontSize="11"
+                        Cursor="Hand"
+                        Content="Restore &amp; Exit">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="BtnBorder"
+                                    Background="#1FFFFFFF"
+                                    BorderBrush="#1AFFFFFF"
+                                    BorderThickness="1"
+                                    CornerRadius="12"
+                                    Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="BtnBorder" Property="Background" Value="#38FFFFFF" />
+                                    <Setter TargetName="BtnBorder" Property="BorderBrush" Value="#40FFFFFF" />
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="BtnBorder" Property="Background" Value="#50FFFFFF" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
+            </StackPanel>
+
+            <!-- Media Flyout Popup -->
+            <Popup x:Name="MediaPopup"
+                   PlacementTarget="{Binding ElementName=MediaPill}"
+                   Placement="Top"
+                   VerticalOffset="-10"
+                   AllowsTransparency="True"
+                   StaysOpen="False">
+                <Border CornerRadius="14"
+                        Background="#E614151A"
+                        BorderBrush="#33FFFFFF"
+                        BorderThickness="1"
+                        Padding="14,10"
+                        MinWidth="220">
+                    <StackPanel>
+                        <TextBlock x:Name="MediaFlyoutTitle"
+                                   Foreground="#F2FFFFFF"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"
+                                   TextTrimming="CharacterEllipsis"
+                                   MaxWidth="210"
+                                   Margin="0,0,0,8"
+                                   Text="No Media Playing" />
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                            <Border Background="#1FFFFFFF" CornerRadius="10" Padding="12,5" Margin="4,0" Cursor="Hand" MouseLeftButtonUp="MediaPrev_Click">
+                                <TextBlock Text="⏮" Foreground="#F2FFFFFF" FontSize="13" />
+                            </Border>
+                            <Border Background="#33FFFFFF" CornerRadius="10" Padding="14,5" Margin="4,0" Cursor="Hand" MouseLeftButtonUp="MediaPill_Click">
+                                <TextBlock Text="⏯" Foreground="#F2FFFFFF" FontSize="13" />
+                            </Border>
+                            <Border Background="#1FFFFFFF" CornerRadius="10" Padding="12,5" Margin="4,0" Cursor="Hand" MouseLeftButtonUp="MediaNext_Click">
+                                <TextBlock Text="⏭" Foreground="#F2FFFFFF" FontSize="13" />
+                            </Border>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </Popup>
+
+            <!-- Expanded Stats Popup -->
+            <Popup x:Name="StatsPopup"
+                   PlacementTarget="{Binding ElementName=StatsPill}"
+                   Placement="Top"
+                   VerticalOffset="-10"
+                   AllowsTransparency="True"
+                   StaysOpen="True">
+                <Border CornerRadius="14"
+                        Background="#E6121215"
+                        BorderBrush="#29FFFFFF"
+                        BorderThickness="1"
+                        Padding="14,10"
+                        MinWidth="190">
+                    <StackPanel>
+                        <TextBlock Text="SYSTEM"
+                                   Foreground="#73FFFFFF"
+                                   FontSize="10"
+                                   FontWeight="SemiBold"
+                                   Margin="0,0,0,6" />
+                        <TextBlock x:Name="PopupCpuText"
+                                   Foreground="#F2FFFFFF"
+                                   FontSize="12"
+                                   Typography.NumeralAlignment="Tabular"
+                                   Margin="0,2"
+                                   Text="CPU: 0%" />
+                        <TextBlock x:Name="PopupRamText"
+                                   Foreground="#F2FFFFFF"
+                                   FontSize="12"
+                                   Typography.NumeralAlignment="Tabular"
+                                   Margin="0,2"
+                                   Text="RAM: 0 / 0 GB" />
+                        <TextBlock x:Name="PopupDiskText"
+                                   Foreground="#F2FFFFFF"
+                                   FontSize="12"
+                                   Typography.NumeralAlignment="Tabular"
+                                   Margin="0,2"
+                                   Text="Disk: 0 GB free" />
+                    </StackPanel>
+                </Border>
+            </Popup>
+        </Grid>
+    </Border>
+</Window>
