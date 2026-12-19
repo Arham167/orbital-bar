@@ -9,7 +9,10 @@
         Background="Transparent"
         Topmost="True"
         ShowInTaskbar="False"
-        ResizeMode="NoResize">
+        ResizeMode="NoResize"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        RenderOptions.BitmapScalingMode="HighQuality">
     <Window.Resources>
         <Style x:Key="CleanListBox" TargetType="ListBox">
             <Setter Property="Background" Value="Transparent" />
@@ -19,6 +22,7 @@
             <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Hidden" />
             <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
             <Setter Property="ScrollViewer.CanContentScroll" Value="False" />
+            <EventSetter Event="PreviewMouseWheel" Handler="ListBox_PreviewMouseWheel" />
             <Setter Property="ItemTemplate">
                 <Setter.Value>
                     <DataTemplate>
@@ -57,25 +61,29 @@
         </Style>
     </Window.Resources>
 
-    <Border CornerRadius="20"
-            Margin="10"
-            BorderThickness="1"
-            Padding="16">
-        <Border.Background>
-            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                <GradientStop Color="#D81E2028" Offset="0" />
-                <GradientStop Color="#CC121318" Offset="1" />
-            </LinearGradientBrush>
-        </Border.Background>
-        <Border.BorderBrush>
-            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                <GradientStop Color="#55FFFFFF" Offset="0" />
-                <GradientStop Color="#1AFFFFFF" Offset="1" />
-            </LinearGradientBrush>
-        </Border.BorderBrush>
-        <Border.Effect>
-            <DropShadowEffect Color="Black" BlurRadius="24" ShadowDepth="4" Opacity="0.65" />
-        </Border.Effect>
+    <Grid Margin="10">
+        <!-- Separate shadow layer so DropShadowEffect does not blur text/icons -->
+        <Border CornerRadius="20" Background="#FF121318">
+            <Border.Effect>
+                <DropShadowEffect Color="Black" BlurRadius="24" ShadowDepth="4" Opacity="0.65" />
+            </Border.Effect>
+        </Border>
+
+        <Border CornerRadius="20"
+                BorderThickness="1"
+                Padding="16">
+            <Border.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                    <GradientStop Color="#E61E2028" Offset="0" />
+                    <GradientStop Color="#DC121318" Offset="1" />
+                </LinearGradientBrush>
+            </Border.Background>
+            <Border.BorderBrush>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                    <GradientStop Color="#55FFFFFF" Offset="0" />
+                    <GradientStop Color="#1AFFFFFF" Offset="1" />
+                </LinearGradientBrush>
+            </Border.BorderBrush>
 
         <Grid>
             <Grid.RowDefinitions>
@@ -91,14 +99,45 @@
                     BorderThickness="1"
                     Padding="12,8"
                     Margin="0,0,0,14">
-                <TextBox x:Name="SearchBox"
-                         Background="Transparent"
-                         Foreground="#F2FFFFFF"
-                         CaretBrush="#F2FFFFFF"
-                         BorderThickness="0"
-                         FontSize="14"
-                         TextChanged="SearchBox_TextChanged"
-                         PreviewKeyDown="SearchBox_PreviewKeyDown" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Path Grid.Column="0"
+                          Data="M6.5,1 A5.5,5.5 0 1 0 6.5,12 A5.5,5.5 0 1 0 6.5,1 Z M10.5,10.5 L14,14"
+                          Width="15" Height="15" Stretch="None"
+                          Stroke="#80FFFFFF" StrokeThickness="1.5"
+                          StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                          VerticalAlignment="Center" Margin="0,0,10,0" />
+                    <TextBlock Grid.Column="1"
+                               Text="Search apps, files, settings..."
+                               Foreground="#55FFFFFF"
+                               FontSize="14"
+                               VerticalAlignment="Center"
+                               IsHitTestVisible="False">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Text, ElementName=SearchBox}" Value="">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <TextBox x:Name="SearchBox"
+                             Grid.Column="1"
+                             Background="Transparent"
+                             Foreground="#F2FFFFFF"
+                             CaretBrush="#F2FFFFFF"
+                             BorderThickness="0"
+                             FontSize="14"
+                             VerticalAlignment="Center"
+                             TextChanged="SearchBox_TextChanged"
+                             PreviewKeyDown="SearchBox_PreviewKeyDown" />
+                </Grid>
             </Border>
 
             <!-- 2-Column Bento Home View -->
@@ -182,4 +221,5 @@
             </StackPanel>
         </Grid>
     </Border>
+    </Grid>
 </Window>

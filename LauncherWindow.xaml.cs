@@ -65,14 +65,14 @@ public partial class LauncherWindow : Window
         // 1. Settings pages
         (string name, string uri)[] settings =
         {
-            ("Settings: Display", "ms-settings:display"),
-            ("Settings: Sound", "ms-settings:sound"),
-            ("Settings: Bluetooth", "ms-settings:bluetooth"),
-            ("Settings: Wi-Fi", "ms-settings:network-wifi"),
-            ("Settings: Personalization", "ms-settings:personalization"),
-            ("Settings: Apps", "ms-settings:appsfeatures"),
-            ("Settings: Windows Update", "ms-settings:windowsupdate"),
-            ("Settings: Power & Battery", "ms-settings:powersleep")
+            ("Display", "ms-settings:display"),
+            ("Sound", "ms-settings:sound"),
+            ("Bluetooth", "ms-settings:bluetooth"),
+            ("Wi-Fi", "ms-settings:network-wifi"),
+            ("Personalization", "ms-settings:personalization"),
+            ("Apps", "ms-settings:appsfeatures"),
+            ("Windows Update", "ms-settings:windowsupdate"),
+            ("Power & Battery", "ms-settings:powersleep")
         };
         foreach (var (name, uri) in settings)
         {
@@ -228,6 +228,29 @@ public partial class LauncherWindow : Window
         else if (e.Key == Key.Up && ResultsList.Items.Count > 0)
         {
             ResultsList.SelectedIndex = Math.Max(ResultsList.SelectedIndex - 1, 0);
+        }
+    }
+
+    private void ListBox_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (sender is DependencyObject obj)
+        {
+            for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(obj); i++)
+            {
+                if (System.Windows.Media.VisualTreeHelper.GetChild(obj, i) is System.Windows.Controls.ScrollViewer sv)
+                {
+                    sv.ScrollToVerticalOffset(sv.VerticalOffset - (e.Delta / 120.0) * 28.0);
+                    e.Handled = true;
+                    return;
+                }
+            }
+            if (System.Windows.Media.VisualTreeHelper.GetChildrenCount(obj) > 0 &&
+                System.Windows.Media.VisualTreeHelper.GetChild(obj, 0) is System.Windows.Controls.Border b &&
+                b.Child is System.Windows.Controls.ScrollViewer innerSv)
+            {
+                innerSv.ScrollToVerticalOffset(innerSv.VerticalOffset - (e.Delta / 120.0) * 28.0);
+                e.Handled = true;
+            }
         }
     }
 

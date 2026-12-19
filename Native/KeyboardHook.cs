@@ -16,7 +16,7 @@ public sealed class KeyboardHook : IDisposable
     private const int WhKeyboardLl = 13;
     private const int WmKeydown = 0x0100;
     private const int WmKeyup = 0x0101;
-    private const int VkTab = 0x09;
+    private const int VkTab = 0xC0; // VK_OEM_3 (` / ~)
     private const int VkLWin = 0x5B;
     private const int VkControl = 0x11;
     private const uint InjectedTag = 0x54414200;

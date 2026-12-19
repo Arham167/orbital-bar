@@ -4,13 +4,6 @@
 
 A lightweight (~15–30 MB RAM) custom Windows 11 taskbar replacement, GTA V-style radial app wheel, Bento app launcher, and ModernFlyouts-style Volume/Media OSD built in **C# (.NET 8) + WPF**.
 
-![OrbitalBar Idle](Assets/bar-idle.png)
-![OrbitalBar Media Playing](Assets/bar-media.png)
-![OrbitalBar Radial Wheel (Idle)](Assets/wheel-idle.jpg)
-![OrbitalBar Radial Wheel (Selected)](Assets/wheel.jpg)
-![OrbitalBar OSD Flyout (Media)](Assets/osd-media.jpg)
-![OrbitalBar OSD Flyout (Idle)](Assets/osd-idle.png)
-
 ## Features
 
 - **Minimal Floating Glass Pill (Bottom Edge):**
@@ -19,17 +12,31 @@ A lightweight (~15–30 MB RAM) custom Windows 11 taskbar replacement, GTA V-sty
   - **Left:** Active Media Play/Pause pill (WASAPI `AudioSessionStateActive` detection—works with browsers and custom players) + Volume `−` / `Mute` / `+`.
   - **Center:** Date & Time.
   - **Right:** Wi-Fi SSID (opens network flyout), Bluetooth status + direct On/Off toggle, Battery %, CPU % (hover for CPU/RAM/Disk breakdown, click for Task Manager), and a **one-button `Restore & Exit` kill switch**.
-- **GTA V Radial App Wheel (`Hold Tab`):**
-  - Quick `Tab` tap passes through normally; `Alt+Tab` / `Ctrl+Tab` / `Shift+Tab` untouched.
+
+![OrbitalBar Idle](Assets/bar-idle.png)
+![OrbitalBar Media Playing](Assets/bar-media.png)
+
+- **GTA V Radial App Wheel (Hold `` ` `` / `~`):**
+  - Quick `` ` `` tap passes through normally; `Alt+~` / `Ctrl+~` / `Shift+~` untouched.
   - Top-center **Desktop** slice (`Win + D`).
   - **Right-click** any open window slice to pin/unpin (preserves full CLI args like Brave `--profile-directory=...` and extracts UWP `Assets\` logos).
   - **Left-click & drag** pinned slices to reorder them.
   - **Middle-click** any open window slice to close it.
   - Green dot indicator on slices with running windows.
+
+![OrbitalBar Radial Wheel (Idle)](Assets/wheel-idle.jpg)
+![OrbitalBar Radial Wheel (Selected)](Assets/wheel.jpg)
+
 - **Bento Glass App Launcher (`Win` key or `Ctrl + Space`):**
   - 2-column layout with **Pinned Apps**, **All Apps** (Start Menu + Store/UWP), **Recent Files**, **Settings** quick links, and **Sleep / Restart / Shut Down** buttons.
+
+![OrbitalBar App Launcher](Assets/launcher.jpg)
+
 - **Volume & Media OSD HUD:**
   - Suppresses the native Windows Volume OSD and shows a compact glass HUD with active player icon, track title, and `⏮` / `⏯` / `⏭` controls.
+
+![OrbitalBar OSD Flyout (Media)](Assets/osd-media.jpg)
+![OrbitalBar OSD Flyout (Idle)](Assets/osd-idle.png)
 
 ## Build & Run
 
