@@ -38,6 +38,16 @@ A lightweight (~15–30 MB RAM) custom Windows 11 taskbar replacement, GTA V-sty
 ![OrbitalBar OSD Flyout (Media)](Assets/osd-media.jpg)
 ![OrbitalBar OSD Flyout (Idle)](Assets/osd-idle.png)
 
+## Quick Start
+
+1. Download `OrbitalBar-v1.0.0.zip` from Releases and extract it anywhere (e.g. `C:\Apps\OrbitalBar`).
+2. Run `OrbitalBar.exe` — it automatically hides the default Windows taskbar and registers itself to **auto-start on Windows login**.
+3. **Controls:**
+   - **Bottom edge hover:** Reveal the floating glass bar.
+   - **Hold `` ` `` / `~` (above `Tab`):** Open the radial app wheel; release on a slice to switch/launch.
+   - **`Win` or `Ctrl + Space`:** Open the Bento app launcher.
+   - **Power button on the bar:** Restore the default Windows taskbar and exit.
+
 ## Build & Run
 
 ```powershell
@@ -45,4 +55,4 @@ dotnet build Taskbar.csproj
 dotnet publish Taskbar.csproj -c Release -r win-x64 --self-contained false -o publish
 ```
 
-Run `publish\Taskbar.exe`. Click **Restore & Exit** on the pill anytime to restore the default Windows taskbar and exit.
+Run `publish\OrbitalBar.exe`. Click the **Power** button on the pill anytime to restore the default Windows taskbar and exit.

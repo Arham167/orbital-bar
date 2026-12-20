@@ -20,6 +20,7 @@ public partial class App : Application
         AppDomain.CurrentDomain.ProcessExit += (_, _) => CleanupShell();
         DispatcherUnhandledException += (_, _) => CleanupShell();
 
+        RegisterStartup();
         TaskbarManager.HideAndWatch();
 
         _wheelWindow = new WheelWindow();
@@ -32,6 +33,22 @@ public partial class App : Application
         KeyboardHook.OnAltSpace += () => _launcherWindow.OpenLauncher();
         KeyboardHook.OnMediaOrVolumeKey += () => _osdWindow.ShowOsd();
         KeyboardHook.Start();
+    }
+
+    private static void RegisterStartup()
+    {
+        try
+        {
+            var exePath = Environment.ProcessPath;
+            if (string.IsNullOrEmpty(exePath)) return;
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
+                @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", writable: true);
+            key?.SetValue("OrbitalBar", $"\"{exePath}\"");
+        }
+        catch
+        {
+            // Ignore registry permission errors
+        }
     }
 
     protected override void OnExit(ExitEventArgs e)
