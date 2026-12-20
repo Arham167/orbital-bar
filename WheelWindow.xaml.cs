@@ -73,6 +73,7 @@ public partial class WheelWindow : Window
             }
             else if (slot.Pinned != null)
             {
+                if (slot.Hwnd == IntPtr.Zero) Hide();
                 PinnedAppsService.LaunchOrFocus(slot.Pinned, slot.Hwnd);
             }
             else if (slot.Hwnd != IntPtr.Zero)

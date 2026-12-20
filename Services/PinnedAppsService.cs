@@ -201,7 +201,26 @@ public static class PinnedAppsService
             };
             if (!string.IsNullOrWhiteSpace(app.WorkingDir))
                 psi.WorkingDirectory = app.WorkingDir;
-            Process.Start(psi);
+            AllowSetForegroundWindow(-1 /* ASFW_ANY */);
+            var proc = Process.Start(psi);
+            if (proc != null)
+            {
+                _ = System.Threading.Tasks.Task.Run(() =>
+                {
+                    try
+                    {
+                        proc.WaitForInputIdle(1500);
+                        for (int i = 0; i < 10 && proc.MainWindowHandle == IntPtr.Zero; i++)
+                        {
+                            System.Threading.Thread.Sleep(50);
+                            proc.Refresh();
+                        }
+                        if (proc.MainWindowHandle != IntPtr.Zero)
+                            ForceForegroundWindow(proc.MainWindowHandle);
+                    }
+                    catch { }
+                });
+            }
         }
         catch
         {
@@ -281,6 +300,10 @@ public static class PinnedAppsService
             if (attachedFg) AttachThreadInput(currentThread, fgThread, false);
         }
     }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool AllowSetForegroundWindow(int dwProcessId);
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();
