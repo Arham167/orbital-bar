@@ -1,0 +1,186 @@
+<Window x:Class="Taskbar.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="OrbitalBar Settings"
+        Width="420"
+        SizeToContent="Height"
+        WindowStartupLocation="CenterScreen"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False">
+    <Border Background="#F012141B"
+            BorderBrush="#33FFFFFF"
+            BorderThickness="1"
+            CornerRadius="16"
+            Padding="24">
+        <StackPanel>
+            <!-- Header -->
+            <Grid Margin="0,0,0,18">
+                <TextBlock Text="OrbitalBar Settings"
+                           Foreground="#F3F4F6"
+                           FontFamily="Segoe UI Variable Display, Segoe UI"
+                           FontSize="18"
+                           FontWeight="SemiBold"
+                           VerticalAlignment="Center"/>
+                <Button Content="✕"
+                        Click="CloseButton_Click"
+                        HorizontalAlignment="Right"
+                        Width="28" Height="28"
+                        Foreground="#9CA3AF"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        FontSize="13"
+                        Cursor="Hand"/>
+            </Grid>
+
+            <!-- Wheel Trigger Keybind -->
+            <TextBlock Text="App Wheel Trigger Key"
+                       Foreground="#D1D5DB"
+                       FontSize="13"
+                       FontWeight="Medium"
+                       Margin="0,0,0,6"/>
+            <Grid Margin="0,0,0,16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Border Background="#1E212B"
+                        BorderBrush="#2E3240"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="12,8"
+                        Margin="0,0,8,0">
+                    <TextBlock x:Name="TriggerKeyText"
+                               Text="` / ~"
+                               Foreground="#F3F4F6"
+                               FontSize="13"
+                               VerticalAlignment="Center"/>
+                </Border>
+                <Button x:Name="PickKeyButton"
+                        Grid.Column="1"
+                        Content="Change Key"
+                        Click="PickKeyButton_Click"
+                        Padding="14,8"
+                        Background="#2A2E3B"
+                        Foreground="#F3F4F6"
+                        BorderBrush="#3A3F50"
+                        BorderThickness="1"
+                        Cursor="Hand"/>
+            </Grid>
+
+            <!-- Wheel Hold Delay -->
+            <Grid Margin="0,0,0,6">
+                <TextBlock Text="Wheel Hold Delay"
+                           Foreground="#D1D5DB"
+                           FontSize="13"
+                           FontWeight="Medium"/>
+                <TextBlock x:Name="DelayValueText"
+                           Text="180 ms"
+                           Foreground="#9CA3AF"
+                           FontSize="12"
+                           HorizontalAlignment="Right"/>
+            </Grid>
+            <Slider x:Name="HoldDelaySlider"
+                    Minimum="50"
+                    Maximum="600"
+                    TickFrequency="10"
+                    IsSnapToTickEnabled="True"
+                    ValueChanged="HoldDelaySlider_ValueChanged"
+                    Margin="0,0,0,14"/>
+
+            <!-- Pill Reveal Delay -->
+            <Grid Margin="0,0,0,6">
+                <TextBlock Text="Bottom Pill Reveal Delay"
+                           Foreground="#D1D5DB"
+                           FontSize="13"
+                           FontWeight="Medium"/>
+                <TextBlock x:Name="PillDelayValueText"
+                           Text="120 ms"
+                           Foreground="#9CA3AF"
+                           FontSize="12"
+                           HorizontalAlignment="Right"/>
+            </Grid>
+            <Slider x:Name="PillDelaySlider"
+                    Minimum="0"
+                    Maximum="500"
+                    TickFrequency="10"
+                    IsSnapToTickEnabled="True"
+                    ValueChanged="PillDelaySlider_ValueChanged"
+                    Margin="0,0,0,14"/>
+
+            <!-- Pill Hide Delay -->
+            <Grid Margin="0,0,0,6">
+                <TextBlock Text="Bottom Pill Hide Delay"
+                           Foreground="#D1D5DB"
+                           FontSize="13"
+                           FontWeight="Medium"/>
+                <TextBlock x:Name="PillHideDelayValueText"
+                           Text="350 ms"
+                           Foreground="#9CA3AF"
+                           FontSize="12"
+                           HorizontalAlignment="Right"/>
+            </Grid>
+            <Slider x:Name="PillHideDelaySlider"
+                    Minimum="100"
+                    Maximum="2000"
+                    TickFrequency="50"
+                    IsSnapToTickEnabled="True"
+                    ValueChanged="PillHideDelaySlider_ValueChanged"
+                    Margin="0,0,0,14"/>
+
+            <!-- Flyout Auto-Hide -->
+            <Grid Margin="0,0,0,6">
+                <TextBlock Text="Flyout / OSD Auto-Hide"
+                           Foreground="#D1D5DB"
+                           FontSize="13"
+                           FontWeight="Medium"/>
+                <TextBlock x:Name="FlyoutDelayValueText"
+                           Text="2500 ms"
+                           Foreground="#9CA3AF"
+                           FontSize="12"
+                           HorizontalAlignment="Right"/>
+            </Grid>
+            <Slider x:Name="FlyoutDelaySlider"
+                    Minimum="800"
+                    Maximum="6000"
+                    TickFrequency="100"
+                    IsSnapToTickEnabled="True"
+                    ValueChanged="FlyoutDelaySlider_ValueChanged"
+                    Margin="0,0,0,18"/>
+
+            <!-- Start with Windows -->
+            <CheckBox x:Name="StartupCheckBox"
+                      Content="Start OrbitalBar with Windows"
+                      Foreground="#E5E7EB"
+                      FontSize="13"
+                      Checked="StartupCheckBox_Changed"
+                      Unchecked="StartupCheckBox_Changed"
+                      Margin="0,0,0,20"/>
+
+            <!-- Footer Actions -->
+            <Grid>
+                <Button Content="Replay Onboarding"
+                        Click="ReplayOnboarding_Click"
+                        HorizontalAlignment="Left"
+                        Padding="14,8"
+                        Background="#1E212B"
+                        Foreground="#D1D5DB"
+                        BorderBrush="#2E3240"
+                        BorderThickness="1"
+                        Cursor="Hand"/>
+                <Button Content="Done"
+                        Click="CloseButton_Click"
+                        HorizontalAlignment="Right"
+                        Padding="20,8"
+                        Background="#3B82F6"
+                        Foreground="#FFFFFF"
+                        BorderThickness="0"
+                        FontWeight="SemiBold"
+                        Cursor="Hand"/>
+            </Grid>
+        </StackPanel>
+    </Border>
+</Window>
+

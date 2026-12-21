@@ -20,11 +20,13 @@ public partial class MainWindow : Window
     private double _dpiScaleX = 1.0;
     private double _dpiScaleY = 1.0;
     private int _screenHeightPx;
+    private DateTime? _edgeEnterTime;
 
     public MainWindow()
     {
         InitializeComponent();
         Loaded += OnLoaded;
+        SizeChanged += (_, _) => UpdatePosition();
 
         _clockTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _clockTimer.Tick += (_, _) => UpdateClock();
@@ -43,10 +45,11 @@ public partial class MainWindow : Window
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
+        MaxWidth = Math.Max(480, SystemParameters.WorkArea.Width - 24);
+        UpdatePosition();
+
         var screenWidth = SystemParameters.PrimaryScreenWidth;
         var screenHeight = SystemParameters.PrimaryScreenHeight;
-        Left = (screenWidth - Width) / 2.0;
-        Top = screenHeight - Height - 10;
 
         var source = PresentationSource.FromVisual(this);
         _dpiScaleX = source?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
@@ -57,6 +60,14 @@ public partial class MainWindow : Window
         App.AppBarManager.SetFullScreenWorkArea(w, _screenHeightPx);
 
         Hide();
+    }
+
+    private void UpdatePosition()
+    {
+        var w = ActualWidth > 0 ? ActualWidth : Width;
+        var h = ActualHeight > 0 ? ActualHeight : Height;
+        Left = (SystemParameters.PrimaryScreenWidth - w) / 2.0;
+        Top = SystemParameters.PrimaryScreenHeight - h - 10;
     }
 
     private void CheckHover()
@@ -71,11 +82,22 @@ public partial class MainWindow : Window
         if (atBottomEdge || insidePill || StatsPopup.IsOpen || MediaPopup.IsOpen)
         {
             _lastHoverTime = DateTime.UtcNow;
-            if (!_isShown) AnimateShow();
+            if (!_isShown)
+            {
+                _edgeEnterTime ??= DateTime.UtcNow;
+                if ((DateTime.UtcNow - _edgeEnterTime.Value).TotalMilliseconds >= Services.ConfigService.Current.PillRevealDelayMs)
+                {
+                    AnimateShow();
+                }
+            }
         }
-        else if (_isShown && (DateTime.UtcNow - _lastHoverTime).TotalMilliseconds > 350)
+        else
         {
-            AnimateHide();
+            _edgeEnterTime = null;
+            if (_isShown && (DateTime.UtcNow - _lastHoverTime).TotalMilliseconds > Services.ConfigService.Current.PillHideDelayMs)
+            {
+                AnimateHide();
+            }
         }
     }
 
@@ -240,6 +262,11 @@ public partial class MainWindow : Window
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+
+    private void SettingsButton_Click(object sender, RoutedEventArgs e)
+    {
+        App.ShowSettings();
+    }
 
     private void KillSwitchButton_Click(object sender, RoutedEventArgs e)
     {

@@ -13,7 +13,11 @@ public partial class OsdFlyoutWindow : Window
     public OsdFlyoutWindow()
     {
         InitializeComponent();
-        _hideTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.2) };
+        _hideTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(Services.ConfigService.Current.FlyoutAutoHideMs) };
+        Services.ConfigService.ConfigChanged += cfg =>
+        {
+            _hideTimer.Interval = TimeSpan.FromMilliseconds(System.Math.Clamp(cfg.FlyoutAutoHideMs, 500, 10000));
+        };
         _hideTimer.Tick += (_, _) =>
         {
             _hideTimer.Stop();

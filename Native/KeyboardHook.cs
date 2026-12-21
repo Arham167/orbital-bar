@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows.Threading;
+using Taskbar.Services;
 
 namespace Taskbar.Native;
 
@@ -16,8 +17,10 @@ public sealed class KeyboardHook : IDisposable
     private const int WhKeyboardLl = 13;
     private const int WmKeydown = 0x0100;
     private const int WmKeyup = 0x0101;
-    private const int VkTab = 0xC0; // VK_OEM_3 (` / ~)
+    private const int WmSyskeydown = 0x0104;
+    private const int WmSyskeyup = 0x0105;
     private const int VkLWin = 0x5B;
+    private const int VkRWin = 0x5C;
     private const int VkControl = 0x11;
     private const uint InjectedTag = 0x54414200;
 
@@ -38,7 +41,11 @@ public sealed class KeyboardHook : IDisposable
     public KeyboardHook()
     {
         _proc = HookCallback;
-        _holdTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
+        _holdTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(ConfigService.Current.WheelHoldDelayMs) };
+        ConfigService.ConfigChanged += cfg =>
+        {
+            _holdTimer.Interval = TimeSpan.FromMilliseconds(Math.Clamp(cfg.WheelHoldDelayMs, 50, 1000));
+        };
         _holdTimer.Tick += (_, _) =>
         {
             _holdTimer.Stop();
@@ -84,15 +91,15 @@ public sealed class KeyboardHook : IDisposable
                 Dispatcher.CurrentDispatcher.BeginInvoke(() => OnMediaOrVolumeKey?.Invoke());
             }
 
-            // LWin solo tap -> inject silent Ctrl tap so Start Menu cancels without Win sticking
-            if (info.vkCode == VkLWin && (uint)info.dwExtraInfo != InjectedTag)
+            // LWin/RWin solo tap -> inject silent Ctrl tap before KeyUp reaches Windows so Start Menu never triggers
+            if ((info.vkCode == VkLWin || info.vkCode == VkRWin) && (uint)info.dwExtraInfo != InjectedTag)
             {
-                if (msg == WmKeydown && !_winDown)
+                if ((msg == WmKeydown || msg == WmSyskeydown) && !_winDown)
                 {
                     _winDown = true;
                     _winComboUsed = false;
                 }
-                else if (msg == WmKeyup && _winDown)
+                else if ((msg == WmKeyup || msg == WmSyskeyup) && _winDown)
                 {
                     _winDown = false;
                     if (!_winComboUsed)
@@ -103,7 +110,7 @@ public sealed class KeyboardHook : IDisposable
                     }
                 }
             }
-            else if (_winDown && msg == WmKeydown && (uint)info.dwExtraInfo != InjectedTag)
+            else if (_winDown && (msg == WmKeydown || msg == WmSyskeydown) && (uint)info.dwExtraInfo != InjectedTag)
             {
                 _winComboUsed = true;
             }
@@ -115,7 +122,7 @@ public sealed class KeyboardHook : IDisposable
                 return (IntPtr)1;
             }
 
-            if (info.vkCode == VkTab && (uint)info.dwExtraInfo != InjectedTag)
+            if (info.vkCode == ConfigService.Current.WheelTriggerVk && (uint)info.dwExtraInfo != InjectedTag)
             {
                 bool modifiersHeld =
                     (GetAsyncKeyState(0x12) & 0x8000) != 0 || // Alt
@@ -158,8 +165,9 @@ public sealed class KeyboardHook : IDisposable
 
     private static void SendTabTap()
     {
-        keybd_event((byte)VkTab, 0, 0, (UIntPtr)InjectedTag);
-        keybd_event((byte)VkTab, 0, 0x0002 /* KEYEVENTF_KEYUP */, (UIntPtr)InjectedTag);
+        byte vk = (byte)ConfigService.Current.WheelTriggerVk;
+        keybd_event(vk, 0, 0, (UIntPtr)InjectedTag);
+        keybd_event(vk, 0, 0x0002 /* KEYEVENTF_KEYUP */, (UIntPtr)InjectedTag);
     }
 
     public void Dispose()

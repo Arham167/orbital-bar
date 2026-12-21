@@ -20,7 +20,7 @@ public partial class App : Application
         AppDomain.CurrentDomain.ProcessExit += (_, _) => CleanupShell();
         DispatcherUnhandledException += (_, _) => CleanupShell();
 
-        RegisterStartup();
+        SetStartup(Services.ConfigService.Current.StartWithWindows);
         TaskbarManager.HideAndWatch();
 
         _wheelWindow = new WheelWindow();
@@ -33,17 +33,45 @@ public partial class App : Application
         KeyboardHook.OnAltSpace += () => _launcherWindow.OpenLauncher();
         KeyboardHook.OnMediaOrVolumeKey += () => _osdWindow.ShowOsd();
         KeyboardHook.Start();
+
+        if (!Services.ConfigService.Current.HasCompletedOnboarding)
+        {
+            ShowOnboarding();
+        }
     }
 
-    private static void RegisterStartup()
+    public static void ShowSettings()
+    {
+        var win = new SettingsWindow();
+        win.Show();
+        win.Activate();
+    }
+
+    public static void ShowOnboarding()
+    {
+        var win = new OnboardingWindow();
+        win.Show();
+        win.Activate();
+    }
+
+    public static void SetStartup(bool enabled)
     {
         try
         {
-            var exePath = Environment.ProcessPath;
-            if (string.IsNullOrEmpty(exePath)) return;
             using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
                 @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", writable: true);
-            key?.SetValue("OrbitalBar", $"\"{exePath}\"");
+            if (key == null) return;
+
+            if (enabled)
+            {
+                var exePath = Environment.ProcessPath;
+                if (!string.IsNullOrEmpty(exePath))
+                    key.SetValue("OrbitalBar", $"\"{exePath}\"");
+            }
+            else
+            {
+                key.DeleteValue("OrbitalBar", throwOnMissingValue: false);
+            }
         }
         catch
         {

@@ -17,11 +17,15 @@ public sealed class PinnedApp
     public string ExePath { get; set; } = "";
     public string Args { get; set; } = "";
     public string WorkingDir { get; set; } = "";
+    public string Aumid { get; set; } = "";
+    public string Group { get; set; } = "";
 }
 
 public static class PinnedAppsService
 {
-    private static readonly string ConfigPath = Path.Combine(AppContext.BaseDirectory, "pinned.json");
+    private static readonly string ConfigDir = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "OrbitalBar");
+    private static readonly string ConfigPath = Path.Combine(ConfigDir, "pinned.json");
     private static readonly JsonSerializerOptions JsonOpts = new() { WriteIndented = true };
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, ImageSource?> IconCache = new(StringComparer.OrdinalIgnoreCase);
 
@@ -41,15 +45,94 @@ public static class PinnedAppsService
             // Fall back to defaults
         }
 
-        var defaults = new List<PinnedApp>();
+        var defaults = AutoDetectInitialPins();
         Save(defaults);
         return defaults;
+    }
+
+    private static List<PinnedApp> AutoDetectInitialPins()
+    {
+        var result = new List<PinnedApp>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        // 1. Scan Windows Taskbar pins (.lnk shortcuts)
+        try
+        {
+            string taskBarPinsDir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                @"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar");
+            if (Directory.Exists(taskBarPinsDir))
+            {
+                var shellType = Type.GetTypeFromProgID("WScript.Shell");
+                dynamic? shell = shellType != null ? Activator.CreateInstance(shellType) : null;
+                if (shell != null)
+                {
+                    foreach (var lnk in Directory.EnumerateFiles(taskBarPinsDir, "*.lnk"))
+                    {
+                        if (result.Count >= 10) break;
+                        try
+                        {
+                            dynamic shortcut = shell.CreateShortcut(lnk);
+                            string target = shortcut.TargetPath as string ?? "";
+                            string args = shortcut.Arguments as string ?? "";
+                            if (string.IsNullOrWhiteSpace(target) || !File.Exists(target)) continue;
+
+                            string key = $"{target}|{args}";
+                            if (!seen.Add(key)) continue;
+
+                            result.Add(new PinnedApp
+                            {
+                                Label = Path.GetFileNameWithoutExtension(lnk),
+                                ExePath = target,
+                                Args = args,
+                                WorkingDir = shortcut.WorkingDirectory as string ?? ""
+                            });
+                        }
+                        catch { }
+                    }
+                }
+            }
+        }
+        catch { }
+
+        // 2. Fill remaining slots (up to 8) from currently open apps
+        try
+        {
+            foreach (var proc in Process.GetProcesses())
+            {
+                if (result.Count >= 8) break;
+                try
+                {
+                    if (proc.MainWindowHandle == IntPtr.Zero) continue;
+                    if (string.IsNullOrWhiteSpace(proc.MainWindowTitle)) continue;
+                    string? exe = proc.MainModule?.FileName;
+                    if (string.IsNullOrWhiteSpace(exe) || !File.Exists(exe)) continue;
+                    if (proc.ProcessName.Equals("OrbitalBar", StringComparison.OrdinalIgnoreCase) ||
+                        proc.ProcessName.Equals("ApplicationFrameHost", StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    string key = $"{exe}|";
+                    if (!seen.Add(key)) continue;
+
+                    result.Add(new PinnedApp
+                    {
+                        Label = proc.ProcessName,
+                        ExePath = exe
+                    });
+                }
+                catch { }
+            }
+        }
+        catch { }
+
+        return result;
     }
 
     public static void Save(List<PinnedApp> apps)
     {
         try
         {
+            Directory.CreateDirectory(ConfigDir);
             File.WriteAllText(ConfigPath, JsonSerializer.Serialize(apps, JsonOpts));
         }
         catch

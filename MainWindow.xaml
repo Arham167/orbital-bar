@@ -3,7 +3,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Taskbar"
         Height="56"
-        Width="820"
+        MinWidth="640"
+        SizeToContent="Width"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
@@ -109,6 +110,7 @@
             <!-- CENTER: Clock & Date -->
             <TextBlock x:Name="ClockText"
                        Grid.Column="1"
+                       Margin="16,0"
                        HorizontalAlignment="Center"
                        VerticalAlignment="Center"
                        Foreground="#F2FFFFFF"
@@ -180,6 +182,20 @@
                                Typography.NumeralAlignment="Tabular"
                                Text="CPU 0%" />
                 </Border>
+
+                <Button x:Name="SettingsButton"
+                        Click="SettingsButton_Click"
+                        ToolTip="OrbitalBar Settings"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        Foreground="#CCFFFFFF"
+                        Width="26"
+                        Height="26"
+                        Margin="4,0,2,0"
+                        VerticalAlignment="Center"
+                        Cursor="Hand">
+                    <TextBlock Text="⚙" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Button>
 
                 <Button x:Name="KillSwitchButton"
                         Click="KillSwitchButton_Click"
