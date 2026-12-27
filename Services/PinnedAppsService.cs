@@ -174,7 +174,13 @@ public static class PinnedAppsService
     public static ImageSource? GetIcon(string exePath)
     {
         if (string.IsNullOrWhiteSpace(exePath)) return null;
-        return IconCache.GetOrAdd(exePath, ExtractIconUncached);
+        if (IconCache.TryGetValue(exePath, out var cached) && cached != null)
+            return cached;
+
+        var extracted = ExtractIconUncached(exePath);
+        if (extracted != null)
+            IconCache[exePath] = extracted;
+        return extracted;
     }
 
     private static ImageSource? ExtractIconUncached(string exePath)
@@ -503,7 +509,8 @@ public static class PinnedAppsService
         }
         catch { }
 
-        IconCache[cacheKey] = result;
+        if (result != null)
+            IconCache[cacheKey] = result;
         return result;
     }
 

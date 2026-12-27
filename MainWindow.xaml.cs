@@ -33,10 +33,19 @@ public partial class MainWindow : Window
         InitializeComponent();
         Loaded += OnLoaded;
         SizeChanged += (_, _) => UpdatePosition();
+        ExtrasPopup.Closed += (_, _) =>
+        {
+            if (ExtrasButton.IsMouseOver)
+            {
+                _suppressNextExtrasOpen = true;
+            }
+        };
+        ExtrasButton.MouseLeave += (_, _) => _suppressNextExtrasOpen = false;
 
         _clockTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _clockTimer.Tick += (_, _) => UpdateClock();
         _clockTimer.Start();
+        ConfigService.ConfigChanged += _ => Dispatcher.Invoke(UpdateClock);
         UpdateClock();
 
         _statsTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
@@ -248,16 +257,31 @@ public partial class MainWindow : Window
 
     private void UpdateClock()
     {
-        ClockText.Text = DateTime.Now.ToString("ddd, MMM d  •  HH:mm");
+        string timeFmt = ConfigService.Current.Use24HourTime ? "HH:mm" : "h:mm tt";
+        ClockText.Text = DateTime.Now.ToString($"ddd, MMM d  •  {timeFmt}");
     }
 
     private void UpdateStats()
     {
         var s = _statsService.Read();
-        CompactStatsText.Text = $"CPU {s.CpuPercent}%";
-        PopupCpuText.Text = $"CPU: {s.CpuPercent}%";
+        CompactStatsText.Text = $"CPU {s.CpuPercent}% · GPU {s.GpuPercent}%";
+        PopupCpuText.Text = $"CPU: {s.CpuPercent}%  •  GPU: {s.GpuPercent}%";
         PopupRamText.Text = $"RAM: {s.RamUsedGb:F1} / {s.RamTotalGb:F0} GB ({s.RamPercent}%)";
         PopupDiskText.Text = $"Disk: {s.DiskFreeGb:F0} / {s.DiskTotalGb:F0} GB free";
+
+        var privacy = PrivacyIndicatorService.ReadActive();
+        PrivacyPill.Visibility = privacy.AnyActive ? Visibility.Visible : Visibility.Collapsed;
+        CamBadge.Visibility = privacy.CameraApps.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        MicBadge.Visibility = privacy.MicrophoneApps.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        LocBadge.Visibility = privacy.LocationApps.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (privacy.AnyActive)
+        {
+            var parts = new System.Collections.Generic.List<string>();
+            if (privacy.CameraApps.Count > 0) parts.Add($"Camera: {string.Join(", ", privacy.CameraApps)}");
+            if (privacy.MicrophoneApps.Count > 0) parts.Add($"Mic: {string.Join(", ", privacy.MicrophoneApps)}");
+            if (privacy.LocationApps.Count > 0) parts.Add($"Location: {string.Join(", ", privacy.LocationApps)}");
+            PrivacyPill.ToolTip = string.Join("\n", parts);
+        }
 
         var vol = VolumeService.Read();
         VolumeText.Text = vol.IsMuted ? "Muted" : $"Vol {vol.Percent}%";
@@ -357,40 +381,65 @@ public partial class MainWindow : Window
         BtText.Text = bt.IsOn ? $"🔵 {bt.Label}" : $"○ {bt.Label}";
     }
 
+    private CalendarFlyoutWindow? _calendarFlyout;
+    private DateTime _lastCalendarClosedUtc = DateTime.MinValue;
+
+    private CalendarFlyoutWindow GetCalendarFlyout()
+    {
+        if (_calendarFlyout == null)
+        {
+            _calendarFlyout = new CalendarFlyoutWindow();
+            _calendarFlyout.Closed += (_, _) =>
+            {
+                _lastCalendarClosedUtc = DateTime.UtcNow;
+                _calendarFlyout = null;
+            };
+        }
+        return _calendarFlyout;
+    }
+
     private void ClockText_Click(object sender, MouseButtonEventArgs e)
     {
-        // Win + N opens the Windows 11 Notification Center + Calendar flyout
-        var tag = (UIntPtr)Native.KeyboardHook.InjectedTag;
-        keybd_event(0x5B /* VK_LWIN */, 0, 0, tag);
-        keybd_event(0x4E /* N */, 0, 0, tag);
-        keybd_event(0x4E, 0, 0x0002, tag);
-        keybd_event(0x5B, 0, 0x0002, tag);
+        if (_calendarFlyout == null && (DateTime.UtcNow - _lastCalendarClosedUtc).TotalMilliseconds < 300)
+            return;
+        GetCalendarFlyout().Toggle(this);
     }
 
     private SystemFlyoutWindow? _systemFlyout;
+    private DateTime _lastSystemFlyoutClosedUtc = DateTime.MinValue;
 
     private SystemFlyoutWindow GetSystemFlyout()
     {
         if (_systemFlyout == null)
         {
             _systemFlyout = new SystemFlyoutWindow();
-            _systemFlyout.Closed += (_, _) => _systemFlyout = null;
+            _systemFlyout.Closed += (_, _) =>
+            {
+                _lastSystemFlyoutClosedUtc = DateTime.UtcNow;
+                _systemFlyout = null;
+            };
         }
         return _systemFlyout;
     }
 
     private void WifiText_Click(object sender, MouseButtonEventArgs e)
     {
+        if (_systemFlyout == null && (DateTime.UtcNow - _lastSystemFlyoutClosedUtc).TotalMilliseconds < 300)
+            return;
         GetSystemFlyout().ToggleTab(SystemFlyoutTab.Wifi, this);
     }
 
     private void BatteryText_Click(object sender, MouseButtonEventArgs e)
     {
+        if (_systemFlyout == null && (DateTime.UtcNow - _lastSystemFlyoutClosedUtc).TotalMilliseconds < 300)
+            return;
         GetSystemFlyout().ToggleTab(SystemFlyoutTab.Battery, this);
     }
 
     private void BtText_Click(object sender, MouseButtonEventArgs e)
     {
+        if (_systemFlyout == null && (DateTime.UtcNow - _lastSystemFlyoutClosedUtc).TotalMilliseconds < 300)
+            return;
         GetSystemFlyout().ToggleTab(SystemFlyoutTab.Bluetooth, this);
     }
 
@@ -501,8 +550,16 @@ public partial class MainWindow : Window
     }
 
     // --- Extras / Quick Actions ---
+    private bool _suppressNextExtrasOpen;
+
     private void ExtrasButton_Click(object sender, RoutedEventArgs e)
     {
+        if (_suppressNextExtrasOpen)
+        {
+            _suppressNextExtrasOpen = false;
+            return;
+        }
+
         ExtrasStopTimerBtn.Visibility = (_focusTimerWindow?.IsRunning == true) ? Visibility.Visible : Visibility.Collapsed;
         ExtrasPopup.IsOpen = !ExtrasPopup.IsOpen;
     }

@@ -1,6 +1,6 @@
 [Setup]
 AppName=OrbitalBar
-AppVersion=1.2.0
+AppVersion=1.3.0
 AppPublisher=OrbitalBar
 DefaultDirName={localappdata}\OrbitalBar
 DefaultGroupName=OrbitalBar

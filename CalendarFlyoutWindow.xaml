@@ -1,0 +1,166 @@
+<Window x:Class="Taskbar.CalendarFlyoutWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="CalendarFlyout"
+        Width="340"
+        SizeToContent="Height"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ResizeMode="NoResize"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        Deactivated="Window_Deactivated"
+        KeyDown="Window_KeyDown">
+    <Window.Resources>
+        <Style x:Key="PillActionBtn" TargetType="Border">
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Background" Value="#16FFFFFF" />
+            <Setter Property="BorderBrush" Value="#22FFFFFF" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="10,7" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#28FFFFFF" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="ListRowBtn" TargetType="Border">
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Background" Value="#10FFFFFF" />
+            <Setter Property="Padding" Value="10,7" />
+            <Setter Property="Margin" Value="0,0,0,4" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#24FFFFFF" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="10">
+        <!-- Shadow layer -->
+        <Border CornerRadius="20" Background="#FF121318">
+            <Border.Effect>
+                <DropShadowEffect Color="Black" BlurRadius="22" ShadowDepth="4" Opacity="0.65" />
+            </Border.Effect>
+        </Border>
+
+        <Border CornerRadius="20"
+                BorderThickness="1"
+                Padding="16,14"
+                Background="{StaticResource GlassSurfaceBrush}"
+                BorderBrush="{StaticResource GlassSpecularBorderBrush}">
+
+            <StackPanel>
+                <!-- Live Clock & Date Header -->
+                <Grid Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock x:Name="LiveTimeText" Text="18:45:00" Foreground="#F2FFFFFF"
+                                   FontSize="24" FontWeight="Bold" />
+                        <TextBlock x:Name="LiveDateText" Text="Sunday, Dec 27, 2026" Foreground="#99FFFFFF"
+                                   FontSize="12" Margin="0,1,0,0" />
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+                        <Border x:Name="TimeFormatBtn" Style="{StaticResource PillActionBtn}"
+                                Padding="9,5" Margin="0,0,6,0" MouseLeftButtonUp="TimeFormatBtn_Click"
+                                ToolTip="Toggle 12h / 24h format">
+                            <TextBlock x:Name="TimeFormatLabel" Text="24h" Foreground="#CCFFFFFF"
+                                       FontSize="11" FontWeight="Medium" />
+                        </Border>
+
+                        <Border x:Name="CopyDateBtn" Style="{StaticResource PillActionBtn}"
+                                Padding="9,5" MouseLeftButtonUp="CopyDateBtn_Click"
+                                ToolTip="Copy YYYY-MM-DD">
+                            <TextBlock x:Name="CopyDateLabel" Text="Copy Date" Foreground="#CCFFFFFF"
+                                       FontSize="11" FontWeight="Medium" />
+                        </Border>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Month Navigation -->
+                <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" Style="{StaticResource PillActionBtn}" Padding="9,4"
+                            MouseLeftButtonUp="PrevMonthBtn_Click" ToolTip="Previous month">
+                        <TextBlock Text="‹" Foreground="#F2FFFFFF" FontSize="14" FontWeight="SemiBold" />
+                    </Border>
+
+                    <TextBlock x:Name="MonthYearText" Grid.Column="1" Text="December 2026"
+                               Foreground="#F2FFFFFF" FontSize="13.5" FontWeight="SemiBold"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+
+                    <Border x:Name="TodayBtn" Grid.Column="2" Style="{StaticResource PillActionBtn}"
+                            Padding="8,4" Margin="0,0,6,0" Visibility="Collapsed"
+                            MouseLeftButtonUp="TodayBtn_Click">
+                        <TextBlock Text="Today" Foreground="#FF4A90E2" FontSize="11" FontWeight="SemiBold" />
+                    </Border>
+
+                    <Border Grid.Column="3" Style="{StaticResource PillActionBtn}" Padding="9,4"
+                            MouseLeftButtonUp="NextMonthBtn_Click" ToolTip="Next month">
+                        <TextBlock Text="›" Foreground="#F2FFFFFF" FontSize="14" FontWeight="SemiBold" />
+                    </Border>
+                </Grid>
+
+                <!-- Day-of-Week Headers -->
+                <UniformGrid Columns="7" Margin="0,0,0,4">
+                    <TextBlock Text="Su" Foreground="#77FFFFFF" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                    <TextBlock Text="Mo" Foreground="#77FFFFFF" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                    <TextBlock Text="Tu" Foreground="#77FFFFFF" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                    <TextBlock Text="We" Foreground="#77FFFFFF" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                    <TextBlock Text="Th" Foreground="#77FFFFFF" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                    <TextBlock Text="Fr" Foreground="#77FFFFFF" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                    <TextBlock Text="Sa" Foreground="#77FFFFFF" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                </UniformGrid>
+
+                <!-- 6x7 Calendar Grid -->
+                <UniformGrid x:Name="CalendarGrid" Columns="7" Rows="6" Margin="0,0,0,8" />
+
+                <!-- Selected Date Diff Pill -->
+                <TextBlock x:Name="DateDiffText" Text="" Foreground="#88FFFFFF" FontSize="11"
+                           HorizontalAlignment="Center" Margin="0,0,0,10" Visibility="Collapsed" />
+
+                <!-- Divider -->
+                <Border Height="1" Background="#1AFFFFFF" Margin="0,0,0,10" />
+
+                <!-- World Clock Section -->
+                <Grid Margin="0,0,0,6">
+                    <TextBlock Text="WORLD CLOCK" Foreground="#77FFFFFF" FontSize="10" FontWeight="SemiBold"
+                               VerticalAlignment="Center" />
+                    <Border x:Name="TimezoneDropdownBtn" Style="{StaticResource PillActionBtn}"
+                            HorizontalAlignment="Right" Padding="8,4"
+                            MouseLeftButtonUp="TimezoneDropdownBtn_Click">
+                        <TextBlock x:Name="TimezoneDropdownLabel" Text="Pick Timezones ▾"
+                                   Foreground="#CCFFFFFF" FontSize="11" FontWeight="Medium" />
+                    </Border>
+                </Grid>
+
+                <!-- Pinned Clocks List -->
+                <StackPanel x:Name="PinnedClocksPanel" Margin="0,0,0,4" />
+
+                <!-- Collapsible Timezone Picker Dropdown -->
+                <Border x:Name="TimezoneDropdownPanel" Visibility="Collapsed"
+                        Background="#12FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1"
+                        CornerRadius="12" Padding="6" Margin="0,4,0,0">
+                    <ScrollViewer x:Name="TimezoneScroll" MaxHeight="160" VerticalScrollBarVisibility="Hidden"
+                                  PreviewMouseWheel="TimezoneScroll_PreviewMouseWheel">
+                        <StackPanel x:Name="TimezoneDropdownList" />
+                    </ScrollViewer>
+                </Border>
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>
+

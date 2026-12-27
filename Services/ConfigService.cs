@@ -32,6 +32,12 @@ public sealed class OrbitalConfig
 
     /// <summary>Whether the user has completed or skipped the first-run onboarding.</summary>
     public bool HasCompletedOnboarding { get; set; } = false;
+
+    /// <summary>Pinned world clock TimeZoneInfo IDs shown in the Calendar flyout.</summary>
+    public System.Collections.Generic.List<string> PinnedTimeZones { get; set; } = new() { "UTC" };
+
+    /// <summary>Whether to display 24-hour time (true) or 12-hour AM/PM time (false).</summary>
+    public bool Use24HourTime { get; set; } = true;
 }
 
 public static class ConfigService

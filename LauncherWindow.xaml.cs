@@ -411,7 +411,7 @@ public partial class LauncherWindow : Window
 
         var commands = new List<AppEntry>
         {
-            new(">sleep — Put PC to sleep", "", "", "Command", () => SetSuspendState(false, true, false)),
+            new(">sleep — Put PC to sleep", "", "", "Command", SleepSystem),
             new(">lock — Lock workstation", "", "", "Command", () => LockWorkStation()),
             new(">restart — Restart PC", "", "", "Command", () =>
             {
@@ -524,7 +524,82 @@ public partial class LauncherWindow : Window
     private void Sleep_Click(object sender, MouseButtonEventArgs e)
     {
         SafeClose();
-        SetSuspendState(false, true, false);
+        SleepSystem();
+    }
+
+    private static void SleepSystem()
+    {
+        EnableShutdownPrivilege();
+        if (!SetSuspendState(false, true, false))
+        {
+            // Modern Standby (S0 Low Power Idle) fallback when SetSuspendState fails
+            PostMessage((IntPtr)0xFFFF /* HWND_BROADCAST */, 0x0112 /* WM_SYSCOMMAND */, (IntPtr)0xF170 /* SC_MONITORPOWER */, (IntPtr)2);
+        }
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+    private static void EnableShutdownPrivilege()
+    {
+        if (!OpenProcessToken(Process.GetCurrentProcess().Handle, 0x0020 | 0x0008 /* TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY */, out IntPtr token))
+            return;
+        try
+        {
+            if (LookupPrivilegeValue(null, "SeShutdownPrivilege", out LUID luid))
+            {
+                var tp = new TOKEN_PRIVILEGES
+                {
+                    PrivilegeCount = 1,
+                    Luid = luid,
+                    Attributes = 0x00000002 /* SE_PRIVILEGE_ENABLED */
+                };
+                AdjustTokenPrivileges(token, false, ref tp, 0, IntPtr.Zero, IntPtr.Zero);
+            }
+        }
+        finally
+        {
+            CloseHandle(token);
+        }
+    }
+
+    [DllImport("powrprof.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.U1)]
+    private static extern bool SetSuspendState(
+        [MarshalAs(UnmanagedType.U1)] bool hibernate,
+        [MarshalAs(UnmanagedType.U1)] bool forceCritical,
+        [MarshalAs(UnmanagedType.U1)] bool disableWakeEvent);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool OpenProcessToken(IntPtr processHandle, uint desiredAccess, out IntPtr tokenHandle);
+
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool LookupPrivilegeValue(string? lpSystemName, string lpName, out LUID lpLuid);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool AdjustTokenPrivileges(IntPtr tokenHandle, [MarshalAs(UnmanagedType.Bool)] bool disableAllPrivileges, ref TOKEN_PRIVILEGES newState, uint bufferLength, IntPtr previousState, IntPtr returnLength);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CloseHandle(IntPtr hObject);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LUID
+    {
+        public uint LowPart;
+        public int HighPart;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct TOKEN_PRIVILEGES
+    {
+        public uint PrivilegeCount;
+        public LUID Luid;
+        public uint Attributes;
     }
 
     private void Restart_Click(object sender, MouseButtonEventArgs e)
@@ -538,10 +613,6 @@ public partial class LauncherWindow : Window
         App.CleanupShell();
         Process.Start(new ProcessStartInfo("shutdown", "/s /t 0") { CreateNoWindow = true, UseShellExecute = false });
     }
-
-    [DllImport("powrprof.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool SetSuspendState(bool hibernate, bool forceCritical, bool disableWakeEvent);
 
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

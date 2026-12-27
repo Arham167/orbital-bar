@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 
@@ -10,7 +12,8 @@ public readonly record struct SystemStatsSnapshot(
     double RamTotalGb,
     int RamPercent,
     double DiskFreeGb,
-    double DiskTotalGb);
+    double DiskTotalGb,
+    int GpuPercent = 0);
 
 /// <summary>
 /// Lightweight, zero-dependency system stats reader using Win32 GetSystemTimes and GlobalMemoryStatusEx.
@@ -21,14 +24,52 @@ public sealed class SystemStatsService
     private ulong _prevKernel;
     private ulong _prevUser;
     private bool _hasPrev;
+    private List<PerformanceCounter>? _gpuCounters;
+    private DateTime _gpuCountersRefreshedUtc = DateTime.MinValue;
 
     public SystemStatsSnapshot Read()
     {
         int cpuPercent = ReadCpuPercent();
         var (ramUsedGb, ramTotalGb, ramPercent) = ReadMemory();
         var (diskFreeGb, diskTotalGb) = ReadSystemDisk();
+        int gpuPercent = ReadGpuPercent();
 
-        return new SystemStatsSnapshot(cpuPercent, ramUsedGb, ramTotalGb, ramPercent, diskFreeGb, diskTotalGb);
+        return new SystemStatsSnapshot(cpuPercent, ramUsedGb, ramTotalGb, ramPercent, diskFreeGb, diskTotalGb, gpuPercent);
+    }
+
+    private int ReadGpuPercent()
+    {
+        try
+        {
+            if (_gpuCounters == null || (DateTime.UtcNow - _gpuCountersRefreshedUtc).TotalSeconds > 30)
+            {
+                _gpuCounters?.ForEach(c => c.Dispose());
+                _gpuCounters = new List<PerformanceCounter>();
+                var category = new PerformanceCounterCategory("GPU Engine");
+                foreach (var instance in category.GetInstanceNames())
+                {
+                    if (instance.Contains("engtype_3D", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var counter = new PerformanceCounter("GPU Engine", "Utilization Percentage", instance, readOnly: true);
+                        _ = counter.NextValue();
+                        _gpuCounters.Add(counter);
+                    }
+                }
+                _gpuCountersRefreshedUtc = DateTime.UtcNow;
+                return 0;
+            }
+
+            float total = 0f;
+            foreach (var counter in _gpuCounters)
+            {
+                try { total += counter.NextValue(); } catch { }
+            }
+            return Math.Clamp((int)Math.Round(total), 0, 100);
+        }
+        catch
+        {
+            return 0;
+        }
     }
 
     private int ReadCpuPercent()

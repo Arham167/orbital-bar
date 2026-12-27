@@ -39,7 +39,14 @@ public sealed class NativeTaskbarManager : IDisposable
     {
         _isHidden = false;
         _watchdogTimer.Stop();
+        RestoreAll();
+    }
 
+    /// <summary>
+    /// Unconditionally shows all native Windows taskbar windows (used by both normal shutdown and crash watchdog).
+    /// </summary>
+    public static void RestoreAll()
+    {
         foreach (var hwnd in FindAllTaskbarWindows())
         {
             ShowWindow(hwnd, SwShow);

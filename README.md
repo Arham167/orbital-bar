@@ -8,10 +8,10 @@ A lightweight custom Windows 11 taskbar replacement, GTA V-style radial app whee
 
 - **Minimal Floating Glass Pill (Bottom Edge):**
   - Auto-hides by default and glides in smoothly on bottom-edge hover.
-  - Hides the native Windows taskbar (`Shell_TrayWnd` / `Shell_SecondaryTrayWnd`) with a background watchdog and **always restores it** on exit/crash.
+  - Hides the native Windows taskbar (`Shell_TrayWnd` / `Shell_SecondaryTrayWnd`) with an external **crash watchdog** process that restores the Windows taskbar within ~1.5s if OrbitalBar ever exits unexpectedly.
   - **Left:** Active Media Play/Pause pill (WASAPI `AudioSessionStateActive` detection—works with browsers and custom players) + Volume `−` / `Mute` / `+`.
   - **Center:** Date & Time.
-  - **Right:** Wi-Fi SSID (opens network flyout), Bluetooth status + direct On/Off toggle, Battery %, CPU % (hover for CPU/RAM/Disk breakdown, click for Task Manager), and a **one-button `Restore & Exit` kill switch**.
+  - **Right:** Wi-Fi SSID (opens network flyout), Bluetooth status + direct On/Off toggle, Battery %, **Camera / Mic / Location privacy badges** (shows which app is actively using them), **CPU & GPU %** (hover for CPU/GPU/RAM/Disk breakdown, click for Task Manager), and a **one-button `Restore & Exit` kill switch**.
 
 ![OrbitalBar Idle](Assets/bar-idle.png)
 ![OrbitalBar Media Playing](Assets/bar-media.png)
@@ -61,7 +61,7 @@ A lightweight custom Windows 11 taskbar replacement, GTA V-style radial app whee
 
 ## Quick Start
 
-1. Download `OrbitalBar-Setup.exe` (recommended) or `OrbitalBar-v1.2.0-win-x64.zip` from Releases.
+1. Download `OrbitalBar-Setup.exe` (recommended) or `OrbitalBar-v1.3.0-win-x64.zip` from Releases.
 2. Run the installer (or extract the zip and run `OrbitalBar.exe`) — it automatically hides the default Windows taskbar and registers itself to **auto-start on Windows login**.
    - *Optional:* Enable **Run as Administrator** in the installer (or launch with `--enable-admin`) so global hotkeys and the Volume OSD work over elevated games and Task Manager.
 3. **Controls:**

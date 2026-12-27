@@ -14,6 +14,7 @@ public partial class App : Application
     public static KeyboardHook KeyboardHook { get; } = new();
 
     private static Mutex? _instanceMutex;
+    private static Process? _watchdogProcess;
     private static WheelWindow? _wheelWindow;
     private static LauncherWindow? _launcherWindow;
     private static OsdFlyoutWindow? _osdWindow;
@@ -22,6 +23,13 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        if (e.Args.Length >= 2 && e.Args[0].Equals("--watchdog", StringComparison.OrdinalIgnoreCase) &&
+            int.TryParse(e.Args[1], out int parentPid))
+        {
+            RunWatchdog(parentPid);
+            Shutdown();
+            return;
+        }
         if (e.Args.Any(a => a.Equals("--enable-admin", StringComparison.OrdinalIgnoreCase)))
         {
             var cfg = Services.ConfigService.Current;
@@ -63,6 +71,7 @@ public partial class App : Application
 
         SetStartup(Services.ConfigService.Current.StartWithWindows);
         TaskbarManager.HideAndWatch();
+        StartWatchdog();
 
         Services.BrightnessService.StartBrightnessWatcher(pct =>
             Dispatcher.BeginInvoke(() => GetOrCreateOsd().ShowBrightnessOsd(pct)));
@@ -345,8 +354,57 @@ public partial class App : Application
 
     public static void CleanupShell()
     {
+        StopWatchdog();
         KeyboardHook.Dispose();
         AppBarManager.Dispose();
         TaskbarManager.Dispose();
+    }
+
+    private static void StartWatchdog()
+    {
+        try
+        {
+            var exePath = Environment.ProcessPath;
+            if (string.IsNullOrEmpty(exePath)) return;
+
+            _watchdogProcess = Process.Start(new ProcessStartInfo
+            {
+                FileName = exePath,
+                Arguments = $"--watchdog {Environment.ProcessId}",
+                UseShellExecute = false,
+                CreateNoWindow = true
+            });
+        }
+        catch { }
+    }
+
+    private static void StopWatchdog()
+    {
+        try
+        {
+            if (_watchdogProcess is { HasExited: false })
+            {
+                _watchdogProcess.Kill();
+            }
+            _watchdogProcess?.Dispose();
+            _watchdogProcess = null;
+        }
+        catch { }
+    }
+
+    private static void RunWatchdog(int parentPid)
+    {
+        try
+        {
+            using var parent = Process.GetProcessById(parentPid);
+            parent.WaitForExit();
+            Thread.Sleep(1500);
+        }
+        catch
+        {
+            // Parent already exited
+        }
+
+        NativeTaskbarManager.RestoreAll();
     }
 }

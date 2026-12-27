@@ -267,6 +267,22 @@
                     </StackPanel>
                 </Border>
 
+                <Border x:Name="PrivacyPill"
+                        Visibility="Collapsed"
+                        VerticalAlignment="Center"
+                        Background="#1AFFFFFF"
+                        BorderBrush="#26FFFFFF"
+                        BorderThickness="1"
+                        CornerRadius="10"
+                        Padding="7,4"
+                        Margin="0,0,6,0">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Ellipse x:Name="CamBadge" Width="7" Height="7" Fill="#4ADE80" Margin="0,0,4,0" Visibility="Collapsed" />
+                        <Ellipse x:Name="MicBadge" Width="7" Height="7" Fill="#FB923C" Margin="0,0,4,0" Visibility="Collapsed" />
+                        <Ellipse x:Name="LocBadge" Width="7" Height="7" Fill="#60A5FA" Visibility="Collapsed" />
+                    </StackPanel>
+                </Border>
+
                 <Border x:Name="StatsPill"
                         VerticalAlignment="Center"
                         Background="#14FFFFFF"
