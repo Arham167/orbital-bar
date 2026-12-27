@@ -369,7 +369,15 @@ public partial class MainWindow : Window
 
     private SystemFlyoutWindow? _systemFlyout;
 
-    private SystemFlyoutWindow GetSystemFlyout() => _systemFlyout ??= new SystemFlyoutWindow();
+    private SystemFlyoutWindow GetSystemFlyout()
+    {
+        if (_systemFlyout == null)
+        {
+            _systemFlyout = new SystemFlyoutWindow();
+            _systemFlyout.Closed += (_, _) => _systemFlyout = null;
+        }
+        return _systemFlyout;
+    }
 
     private void WifiText_Click(object sender, MouseButtonEventArgs e)
     {
@@ -537,7 +545,11 @@ public partial class MainWindow : Window
 
     private void StartFocusTimer(int seconds)
     {
-        _focusTimerWindow ??= new FocusTimerWindow();
+        if (_focusTimerWindow == null)
+        {
+            _focusTimerWindow = new FocusTimerWindow();
+            _focusTimerWindow.Closed += (_, _) => _focusTimerWindow = null;
+        }
         _focusTimerWindow.Start(seconds);
     }
 
@@ -561,7 +573,11 @@ public partial class MainWindow : Window
     private void ExtrasScratchpad_Click(object sender, MouseButtonEventArgs e)
     {
         ExtrasPopup.IsOpen = false;
-        _scratchpadWindow ??= new ScratchpadWindow();
+        if (_scratchpadWindow == null)
+        {
+            _scratchpadWindow = new ScratchpadWindow();
+            _scratchpadWindow.Closed += (_, _) => _scratchpadWindow = null;
+        }
         if (_scratchpadWindow.IsVisible)
         {
             _scratchpadWindow.Activate();

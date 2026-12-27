@@ -64,23 +64,50 @@ public partial class App : Application
         SetStartup(Services.ConfigService.Current.StartWithWindows);
         TaskbarManager.HideAndWatch();
 
-        _wheelWindow = new WheelWindow();
-        _launcherWindow = new LauncherWindow();
-        _osdWindow = new OsdFlyoutWindow();
         Services.BrightnessService.StartBrightnessWatcher(pct =>
-            Dispatcher.BeginInvoke(() => _osdWindow?.ShowBrightnessOsd(pct)));
+            Dispatcher.BeginInvoke(() => GetOrCreateOsd().ShowBrightnessOsd(pct)));
 
-        KeyboardHook.OnHoldStart += () => _wheelWindow.OpenWheel();
-        KeyboardHook.OnHoldEnd += () => _wheelWindow.CloseAndActivate();
-        KeyboardHook.OnWinTap += () => _launcherWindow.OpenLauncher();
-        KeyboardHook.OnAltSpace += () => _launcherWindow.OpenLauncher();
-        KeyboardHook.OnMediaOrVolumeKey += () => _osdWindow.ShowOsd();
+        KeyboardHook.OnHoldStart += () => GetOrCreateWheel().OpenWheel();
+        KeyboardHook.OnHoldEnd += () => _wheelWindow?.CloseAndActivate();
+        KeyboardHook.OnWinTap += () => GetOrCreateLauncher().OpenLauncher();
+        KeyboardHook.OnAltSpace += () => GetOrCreateLauncher().OpenLauncher();
+        KeyboardHook.OnMediaOrVolumeKey += () => GetOrCreateOsd().ShowOsd();
         KeyboardHook.Start();
 
         if (!Services.ConfigService.Current.HasCompletedOnboarding)
         {
             ShowOnboarding();
         }
+    }
+
+    private static WheelWindow GetOrCreateWheel()
+    {
+        if (_wheelWindow == null)
+        {
+            _wheelWindow = new WheelWindow();
+            _wheelWindow.Closed += (_, _) => _wheelWindow = null;
+        }
+        return _wheelWindow;
+    }
+
+    private static LauncherWindow GetOrCreateLauncher()
+    {
+        if (_launcherWindow == null)
+        {
+            _launcherWindow = new LauncherWindow();
+            _launcherWindow.Closed += (_, _) => _launcherWindow = null;
+        }
+        return _launcherWindow;
+    }
+
+    private static OsdFlyoutWindow GetOrCreateOsd()
+    {
+        if (_osdWindow == null)
+        {
+            _osdWindow = new OsdFlyoutWindow();
+            _osdWindow.Closed += (_, _) => _osdWindow = null;
+        }
+        return _osdWindow;
     }
 
     public static void ToggleSettings()

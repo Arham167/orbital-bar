@@ -26,13 +26,23 @@ public partial class SystemFlyoutWindow : Window
     public SystemFlyoutWindow()
     {
         InitializeComponent();
+        Closing += (_, _) => _isClosing = true;
+    }
+
+    private bool _isClosing;
+
+    private void SafeClose()
+    {
+        if (_isClosing) return;
+        _isClosing = true;
+        Close();
     }
 
     public void ToggleTab(SystemFlyoutTab tab, Window ownerPill)
     {
         if ((IsVisible || (DateTime.UtcNow - _lastDeactivatedUtc).TotalMilliseconds < 250) && _currentTab == tab)
         {
-            Hide();
+            SafeClose();
             return;
         }
         ShowTab(tab, ownerPill);
@@ -304,7 +314,7 @@ public partial class SystemFlyoutWindow : Window
         try
         {
             Process.Start(new ProcessStartInfo("ms-settings:bluetooth") { UseShellExecute = true });
-            Hide();
+            SafeClose();
         }
         catch { }
     }
@@ -312,13 +322,13 @@ public partial class SystemFlyoutWindow : Window
     private void Window_Deactivated(object? sender, EventArgs e)
     {
         _lastDeactivatedUtc = DateTime.UtcNow;
-        Hide();
+        SafeClose();
     }
 
     private void Window_KeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Escape)
-            Hide();
+            SafeClose();
     }
 
     private sealed record WifiRowVm(string Ssid, string StatusText, string SignalText, bool IsConnected);

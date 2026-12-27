@@ -36,17 +36,29 @@ public sealed class NativeOsdSuppressor : IDisposable
         uint dwmsEventTime);
 
     private readonly WinEventDelegate _proc;
+    private readonly StringBuilder _classNameBuffer = new(64);
     private IntPtr _hook;
+
+    public event Action? OnNativeOsdSuppressed;
 
     public NativeOsdSuppressor()
     {
         _proc = OnWinEvent;
+        // Scope the WinEvent hook to explorer.exe (which owns NativeHWNDHost) so we never
+        // intercept or stall window creation/rendering in other processes like Taskmgr.exe.
+        uint explorerPid = 0;
+        IntPtr tray = FindWindow("Shell_TrayWnd", null);
+        if (tray != IntPtr.Zero)
+        {
+            GetWindowThreadProcessId(tray, out explorerPid);
+        }
+
         _hook = SetWinEventHook(
             EventObjectCreate,
-            EventObjectLocationChange,
+            EventObjectShow,
             IntPtr.Zero,
             _proc,
-            0,
+            explorerPid,
             0,
             WineventOutOfContext);
 
@@ -74,21 +86,21 @@ public sealed class NativeOsdSuppressor : IDisposable
         uint dwEventThread,
         uint dwmsEventTime)
     {
-        if (idObject != ObjidWindow || hwnd == IntPtr.Zero) return;
-        if (eventType != EventObjectCreate &&
-            eventType != EventObjectShow &&
-            eventType != EventObjectLocationChange)
+        if (idObject != ObjidWindow || idChild != 0 || hwnd == IntPtr.Zero) return;
+        if (eventType != EventObjectCreate && eventType != EventObjectShow)
         {
             return;
         }
 
-        var sb = new StringBuilder(64);
-        if (GetClassName(hwnd, sb, sb.Capacity) == 0) return;
+        _classNameBuffer.Clear();
+        if (GetClassName(hwnd, _classNameBuffer, _classNameBuffer.Capacity) == 0) return;
 
-        if (sb.ToString() == "NativeHWNDHost" &&
+        if (_classNameBuffer.Length == "NativeHWNDHost".Length &&
+            _classNameBuffer.ToString() == "NativeHWNDHost" &&
             FindWindowEx(hwnd, IntPtr.Zero, "DirectUIHWND", null) != IntPtr.Zero)
         {
             Suppress(hwnd);
+            OnNativeOsdSuppressed?.Invoke();
         }
     }
 
@@ -128,6 +140,12 @@ public sealed class NativeOsdSuppressor : IDisposable
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool UnhookWinEvent(IntPtr hWinEventHook);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr FindWindow(string lpClassName, string? lpWindowName);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);

@@ -2,7 +2,7 @@
 
 > **DISCLAIMER:** This entire project—including the code and the logo—was **vibe coded** with AI. I couldn't find an existing Windows taskbar replacement that matched what I wanted, so I built this as my own personal tool. The ideas, UX/UI direction, and engineering decisions were mine, but the execution itself is 100% vibe coded and does **not** represent my own manual coding ability.
 
-A lightweight (~15–30 MB RAM) custom Windows 11 taskbar replacement, GTA V-style radial app wheel, Bento app launcher, and ModernFlyouts-style Volume/Media OSD built in **C# (.NET 8) + WPF**.
+A lightweight custom Windows 11 taskbar replacement, GTA V-style radial app wheel, Bento app launcher, and ModernFlyouts-style Volume/Media OSD built in **C# (.NET 8) + WPF**.
 
 ## Features
 
@@ -61,7 +61,7 @@ A lightweight (~15–30 MB RAM) custom Windows 11 taskbar replacement, GTA V-sty
 
 ## Quick Start
 
-1. Download `OrbitalBar-Setup.exe` (recommended) or `OrbitalBar-v1.3.0-win-x64.zip` from Releases.
+1. Download `OrbitalBar-Setup.exe` (recommended) or `OrbitalBar-v1.2.0-win-x64.zip` from Releases.
 2. Run the installer (or extract the zip and run `OrbitalBar.exe`) — it automatically hides the default Windows taskbar and registers itself to **auto-start on Windows login**.
    - *Optional:* Enable **Run as Administrator** in the installer (or launch with `--enable-admin`) so global hotkeys and the Volume OSD work over elevated games and Task Manager.
 3. **Controls:**

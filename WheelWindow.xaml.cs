@@ -101,7 +101,7 @@ public partial class WheelWindow : Window
             var slot = _slots[_selectedIndex];
             if (slot.Label == "Desktop" && slot.Pinned == null && slot.Hwnd == IntPtr.Zero)
             {
-                Hide();
+                Close();
                 // Win + D minimizes all windows to show Desktop
                 keybd_event(0x5B, 0, 0, UIntPtr.Zero);
                 keybd_event(0x44, 0, 0, UIntPtr.Zero);
@@ -111,7 +111,7 @@ public partial class WheelWindow : Window
             }
             else if (slot.Pinned != null)
             {
-                if (slot.Hwnd == IntPtr.Zero) Hide();
+                if (slot.Hwnd == IntPtr.Zero) Close();
                 PinnedAppsService.LaunchOrFocus(slot.Pinned, slot.Hwnd);
             }
             else if (slot.Hwnd != IntPtr.Zero)
@@ -120,7 +120,7 @@ public partial class WheelWindow : Window
             }
         }
 
-        Hide();
+        Close();
     }
 
     private void BuildSlots()

@@ -60,10 +60,20 @@ public partial class LauncherWindow : Window
     private const int MaxClipboardHistory = 20;
     private const int WmClipboardUpdate = 0x031D;
 
+    private bool _isClosing;
+
+    private void SafeClose()
+    {
+        if (_isClosing) return;
+        _isClosing = true;
+        Close();
+    }
+
     public LauncherWindow()
     {
         InitializeComponent();
-        Deactivated += (_, _) => Hide();
+        Closing += (_, _) => _isClosing = true;
+        Deactivated += (_, _) => SafeClose();
         SourceInitialized += (_, _) =>
         {
             var hwnd = new WindowInteropHelper(this).Handle;
@@ -110,7 +120,7 @@ public partial class LauncherWindow : Window
     {
         if (IsVisible)
         {
-            Hide();
+            SafeClose();
             return;
         }
 
@@ -444,11 +454,11 @@ public partial class LauncherWindow : Window
         {
             bool keepOpen = entry.Name.StartsWith(">clip —", StringComparison.Ordinal) ||
                             entry.Name.StartsWith(">kill <", StringComparison.Ordinal);
-            if (!keepOpen) Hide();
+            if (!keepOpen) SafeClose();
             try { entry.OnExecute(); } catch { }
             return;
         }
-        Hide();
+        SafeClose();
         try
         {
             Process.Start(new ProcessStartInfo(entry.Target, entry.Args) { UseShellExecute = true });
@@ -472,7 +482,7 @@ public partial class LauncherWindow : Window
     {
         if (e.Key == Key.Escape)
         {
-            Hide();
+            SafeClose();
         }
         else if (e.Key == Key.Enter)
         {
@@ -513,7 +523,7 @@ public partial class LauncherWindow : Window
 
     private void Sleep_Click(object sender, MouseButtonEventArgs e)
     {
-        Hide();
+        SafeClose();
         SetSuspendState(false, true, false);
     }
 

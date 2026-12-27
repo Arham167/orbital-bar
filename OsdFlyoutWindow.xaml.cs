@@ -12,11 +12,13 @@ public partial class OsdFlyoutWindow : Window
 {
     private readonly DispatcherTimer _hideTimer;
     private readonly Native.NativeOsdSuppressor _osdSuppressor;
+    private DateTime _lastOsdTimeUtc = DateTime.MinValue;
 
     public OsdFlyoutWindow()
     {
         InitializeComponent();
         _osdSuppressor = new Native.NativeOsdSuppressor();
+        _osdSuppressor.OnNativeOsdSuppressed += OnNativeOsdSuppressed;
         Closed += (_, _) => _osdSuppressor.Dispose();
         _hideTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(Services.ConfigService.Current.FlyoutAutoHideMs) };
         Services.ConfigService.ConfigChanged += cfg =>
@@ -26,12 +28,13 @@ public partial class OsdFlyoutWindow : Window
         _hideTimer.Tick += (_, _) =>
         {
             _hideTimer.Stop();
-            Hide();
+            Close();
         };
     }
 
     public void ShowBrightnessOsd(int percent)
     {
+        _lastOsdTimeUtc = DateTime.UtcNow;
         Left = (SystemParameters.PrimaryScreenWidth - Width) / 2.0;
         Top = 18;
 
@@ -49,6 +52,23 @@ public partial class OsdFlyoutWindow : Window
         _hideTimer.Start();
     }
 
+    private void OnNativeOsdSuppressed()
+    {
+        var suppressedAt = DateTime.UtcNow;
+        Dispatcher.BeginInvoke(async () =>
+        {
+            await System.Threading.Tasks.Task.Delay(60);
+            if ((DateTime.UtcNow - _lastOsdTimeUtc).TotalMilliseconds < 120) return;
+
+            var snap = await BrightnessService.ReadAsync();
+            if (snap.IsSupported && (snap.Percent == 0 || snap.Percent == 100) &&
+                (DateTime.UtcNow - _lastOsdTimeUtc).TotalMilliseconds >= 120)
+            {
+                ShowBrightnessOsd(snap.Percent);
+            }
+        });
+    }
+
     public void ShowOsd()
     {
         var delay = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
@@ -62,6 +82,7 @@ public partial class OsdFlyoutWindow : Window
 
     private void RefreshAndShow()
     {
+        _lastOsdTimeUtc = DateTime.UtcNow;
         Left = (SystemParameters.PrimaryScreenWidth - Width) / 2.0;
         Top = 18;
 

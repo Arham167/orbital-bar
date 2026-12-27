@@ -64,6 +64,6 @@ public partial class ScratchpadWindow : Window
 
     private void Close_Click(object sender, RoutedEventArgs e)
     {
-        Hide();
+        Close();
     }
 }

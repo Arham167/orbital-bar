@@ -37,7 +37,7 @@ public partial class FocusTimerWindow : Window
     {
         _timer.Stop();
         _remainingSeconds = 0;
-        Hide();
+        Close();
     }
 
     private void Tick()
