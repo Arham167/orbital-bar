@@ -46,7 +46,7 @@ public sealed class NativeTaskbarManager : IDisposable
         }
     }
 
-    private void EnforceHidden()
+    public void EnforceHidden()
     {
         if (!_isHidden) return;
 

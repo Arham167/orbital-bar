@@ -42,6 +42,94 @@ public static class MediaService
         return ReadWasapiMedia();
     }
 
+    /// <summary>
+    /// Returns the current master audio output peak level in [0.0, 1.0] via IAudioMeterInformation.
+    /// </summary>
+    public static float GetAudioPeakLevel()
+    {
+        try
+        {
+            var type = Type.GetTypeFromCLSID(ClsidMMDeviceEnumerator);
+            if (type == null) return 0f;
+            var enumerator = (IMMDeviceEnumerator)Activator.CreateInstance(type)!;
+            try
+            {
+                enumerator.GetDefaultAudioEndpoint(0 /* eRender */, 1 /* eMultimedia */, out var device);
+                try
+                {
+                    var iid = IidIAudioMeterInformation;
+                    device.Activate(ref iid, 23, IntPtr.Zero, out var meterObj);
+                    if (meterObj is IAudioMeterInformation meter)
+                    {
+                        try
+                        {
+                            meter.GetPeakValue(out float peak);
+                            return Math.Clamp(peak, 0f, 1f);
+                        }
+                        finally
+                        {
+                            Marshal.ReleaseComObject(meter);
+                        }
+                    }
+                }
+                finally
+                {
+                    Marshal.ReleaseComObject(device);
+                }
+            }
+            finally
+            {
+                Marshal.ReleaseComObject(enumerator);
+            }
+        }
+        catch { }
+        return 0f;
+    }
+
+    /// <summary>
+    /// Attempts to read title, artist, and album art from Windows SMTC.
+    /// </summary>
+    public static async System.Threading.Tasks.Task<MediaSnapshot?> TryGetSmtcInfoAsync()
+    {
+        try
+        {
+            var mgr = await Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
+            var session = mgr?.GetCurrentSession();
+            if (session == null) return null;
+
+            var props = await session.TryGetMediaPropertiesAsync();
+            if (props == null || string.IsNullOrWhiteSpace(props.Title)) return null;
+
+            var playback = session.GetPlaybackInfo();
+            bool isPlaying = playback?.PlaybackStatus == Windows.Media.Control.GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
+
+            ImageSource? art = null;
+            if (props.Thumbnail != null)
+            {
+                try
+                {
+                    using var stream = await props.Thumbnail.OpenReadAsync();
+                    using var netStream = System.IO.WindowsRuntimeStreamExtensions.AsStreamForRead(stream);
+                    var bmp = new System.Windows.Media.Imaging.BitmapImage();
+                    bmp.BeginInit();
+                    bmp.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+                    bmp.DecodePixelWidth = 96;
+                    bmp.StreamSource = netStream;
+                    bmp.EndInit();
+                    bmp.Freeze();
+                    art = bmp;
+                }
+                catch { }
+            }
+
+            return new MediaSnapshot(isPlaying, props.Title, "", props.Artist ?? "", art);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     private static MediaSnapshot ReadWasapiMedia()
     {
         try
@@ -90,13 +178,21 @@ public static class MediaService
                                             if (string.IsNullOrWhiteSpace(title))
                                             {
                                                 // Browsers (Brave/Chrome) run audio in a windowless subprocess; grab the main window's title
-                                                foreach (var sibling in Process.GetProcessesByName(proc.ProcessName))
+                                                var siblings = Process.GetProcessesByName(proc.ProcessName);
+                                                try
                                                 {
-                                                    if (!string.IsNullOrWhiteSpace(sibling.MainWindowTitle))
+                                                    foreach (var sibling in siblings)
                                                     {
-                                                        title = sibling.MainWindowTitle;
-                                                        break;
+                                                        if (!string.IsNullOrWhiteSpace(sibling.MainWindowTitle))
+                                                        {
+                                                            title = sibling.MainWindowTitle;
+                                                            break;
+                                                        }
                                                     }
+                                                }
+                                                finally
+                                                {
+                                                    foreach (var sibling in siblings) sibling.Dispose();
                                                 }
                                             }
                                             if (string.IsNullOrWhiteSpace(title)) title = proc.ProcessName;

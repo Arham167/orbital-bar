@@ -4,6 +4,26 @@
              xmlns:local="clr-namespace:Taskbar"
              StartupUri="MainWindow.xaml">
     <Application.Resources>
+        <LinearGradientBrush x:Key="GlassSurfaceBrush" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#D9262A36" Offset="0" />
+            <GradientStop Color="#CC171922" Offset="0.5" />
+            <GradientStop Color="#D9111319" Offset="1" />
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="GlassSpecularBorderBrush" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#88FFFFFF" Offset="0" />
+            <GradientStop Color="#22FFFFFF" Offset="0.45" />
+            <GradientStop Color="#0DFFFFFF" Offset="0.75" />
+            <GradientStop Color="#2EFFFFFF" Offset="1" />
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="GlassSheenBrush" StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#20FFFFFF" Offset="0" />
+            <GradientStop Color="#00FFFFFF" Offset="1" />
+        </LinearGradientBrush>
+        <SolidColorBrush x:Key="GlassSubPillBrush" Color="#18FFFFFF" />
+        <LinearGradientBrush x:Key="GlassSubPillBorderBrush" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#38FFFFFF" Offset="0" />
+            <GradientStop Color="#12FFFFFF" Offset="1" />
+        </LinearGradientBrush>
         <Style TargetType="ToolTip">
             <Setter Property="Background" Value="#E614161D"/>
             <Setter Property="Foreground" Value="#F3F4F6"/>

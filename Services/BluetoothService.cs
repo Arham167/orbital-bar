@@ -1,102 +1,143 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
+using Windows.Devices.Radios;
 
 namespace Taskbar.Services;
 
 public readonly record struct BluetoothSnapshot(bool IsOn, string Label);
 
+public readonly record struct BluetoothDeviceEntry(
+    string Name,
+    ulong Address,
+    bool IsConnected);
+
 /// <summary>
-/// Pure Win32 Bluetooth status &amp; connected-device reader (BluetoothAPIs.dll, zero NuGet dependencies).
+/// WinRT Radio + Win32 BluetoothAPIs.dll status, paired-device list, and fast async toggle.
 /// </summary>
 public static class BluetoothService
 {
-    public static Task<BluetoothSnapshot> GetStatusAsync()
+    public static async Task<BluetoothSnapshot> GetStatusAsync()
+    {
+        try
+        {
+            var radios = await Radio.GetRadiosAsync();
+            var btRadio = radios.FirstOrDefault(r => r.Kind == RadioKind.Bluetooth);
+            if (btRadio == null || btRadio.State != RadioState.On)
+                return new BluetoothSnapshot(false, "BT Off");
+
+            var connectedName = await Task.Run(GetFirstConnectedDeviceName);
+            if (!string.IsNullOrEmpty(connectedName))
+            {
+                if (connectedName.Length > 14) connectedName = connectedName[..13] + "…";
+                return new BluetoothSnapshot(true, connectedName);
+            }
+
+            return new BluetoothSnapshot(true, "BT On");
+        }
+        catch
+        {
+            return new BluetoothSnapshot(false, "BT");
+        }
+    }
+
+    public static async Task<bool> ToggleAsync()
+    {
+        try
+        {
+            var radios = await Radio.GetRadiosAsync();
+            var btRadio = radios.FirstOrDefault(r => r.Kind == RadioKind.Bluetooth);
+            if (btRadio == null) return false;
+
+            var next = btRadio.State == RadioState.On ? RadioState.Off : RadioState.On;
+            await btRadio.SetStateAsync(next);
+            return next == RadioState.On;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static Task<List<BluetoothDeviceEntry>> GetPairedDevicesAsync()
     {
         return Task.Run(() =>
         {
+            var list = new List<BluetoothDeviceEntry>();
             try
             {
-                var radioParams = new BluetoothFindRadioParams { dwSize = (uint)Marshal.SizeOf<BluetoothFindRadioParams>() };
-                IntPtr hFindRadio = BluetoothFindFirstRadio(ref radioParams, out IntPtr hRadio);
-                if (hFindRadio == IntPtr.Zero)
-                    return new BluetoothSnapshot(false, "BT Off");
-
-                BluetoothFindRadioClose(hFindRadio);
-                CloseHandle(hRadio);
-
                 var devParams = new BluetoothDeviceSearchParams
                 {
                     dwSize = (uint)Marshal.SizeOf<BluetoothDeviceSearchParams>(),
                     fReturnConnected = true,
-                    fReturnRemembered = false,
-                    fReturnAuthenticated = false,
+                    fReturnRemembered = true,
+                    fReturnAuthenticated = true,
                     fReturnUnknown = false,
                     fIssueInquiry = false,
                     cTimeoutMultiplier = 0
                 };
 
                 var devInfo = new BluetoothDeviceInfo { dwSize = (uint)Marshal.SizeOf<BluetoothDeviceInfo>() };
-                IntPtr hFindDev = BluetoothFindFirstDevice(ref devParams, ref devInfo);
-                if (hFindDev != IntPtr.Zero)
+                IntPtr hFind = BluetoothFindFirstDevice(ref devParams, ref devInfo);
+                if (hFind == IntPtr.Zero) return list;
+
+                try
                 {
-                    BluetoothFindDeviceClose(hFindDev);
-                    var name = devInfo.szName?.Trim() ?? "";
-                    if (!string.IsNullOrEmpty(name))
+                    do
                     {
-                        if (name.Length > 14) name = name[..13] + "…";
-                        return new BluetoothSnapshot(true, name);
-                    }
+                        var name = devInfo.szName?.Trim() ?? "";
+                        if (!string.IsNullOrEmpty(name))
+                            list.Add(new BluetoothDeviceEntry(name, devInfo.Address, devInfo.fConnected));
+                    } while (BluetoothFindNextDevice(hFind, ref devInfo));
                 }
-
-                return new BluetoothSnapshot(true, "BT On");
-            }
-            catch
-            {
-                return new BluetoothSnapshot(false, "BT");
-            }
-        });
-    }
-
-    public static Task ToggleAsync()
-    {
-        return Task.Run(() =>
-        {
-            try
-            {
-                var script = @"
-Add-Type -AssemblyName System.Runtime.WindowsRuntime
-$asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | ? { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
-Function Await($WinRtTask, $ResultType) {
-    $asTask = $asTaskGeneric.MakeGenericMethod($ResultType)
-    $netTask = $asTask.Invoke($null, @($WinRtTask))
-    $netTask.Wait(-1) | Out-Null
-    $netTask.Result
-}
-[Windows.Devices.Radios.Radio,Windows.System.Devices,ContentType=WindowsRuntime] | Out-Null
-$radios = Await ([Windows.Devices.Radios.Radio]::GetRadiosAsync()) ([System.Collections.Generic.IReadOnlyList[Windows.Devices.Radios.Radio]])
-$bt = $radios | ? { $_.Kind -eq 'Bluetooth' } | select -First 1
-if ($bt) {
-    $next = if ($bt.State -eq 'On') { 'Off' } else { 'On' }
-    Await ($bt.SetStateAsync($next)) ([Windows.Devices.Radios.RadioAccessStatus]) | Out-Null
-}";
-                var psi = new System.Diagnostics.ProcessStartInfo("powershell", $"-NoProfile -WindowStyle Hidden -Command \"{script.Replace("\"", "\\\"")}\"")
+                finally
                 {
-                    CreateNoWindow = true,
-                    UseShellExecute = false
-                };
-                using var p = System.Diagnostics.Process.Start(psi);
-                p?.WaitForExit(3000);
+                    BluetoothFindDeviceClose(hFind);
+                }
             }
             catch
             {
                 // Ignore
             }
+
+            return list
+                .OrderByDescending(d => d.IsConnected)
+                .ThenBy(d => d.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
         });
     }
 
-    [StructLayout(LayoutKind.Sequential)]
-    private struct BluetoothFindRadioParams { public uint dwSize; }
+    private static string? GetFirstConnectedDeviceName()
+    {
+        try
+        {
+            var devParams = new BluetoothDeviceSearchParams
+            {
+                dwSize = (uint)Marshal.SizeOf<BluetoothDeviceSearchParams>(),
+                fReturnConnected = true,
+                fReturnRemembered = false,
+                fReturnAuthenticated = false,
+                fReturnUnknown = false,
+                fIssueInquiry = false,
+                cTimeoutMultiplier = 0
+            };
+
+            var devInfo = new BluetoothDeviceInfo { dwSize = (uint)Marshal.SizeOf<BluetoothDeviceInfo>() };
+            IntPtr hFindDev = BluetoothFindFirstDevice(ref devParams, ref devInfo);
+            if (hFindDev != IntPtr.Zero)
+            {
+                BluetoothFindDeviceClose(hFindDev);
+                return devInfo.szName?.Trim();
+            }
+        }
+        catch
+        {
+            // Ignore
+        }
+        return null;
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct BluetoothDeviceSearchParams
@@ -109,12 +150,6 @@ if ($bt) {
         [MarshalAs(UnmanagedType.Bool)] public bool fIssueInquiry;
         public byte cTimeoutMultiplier;
         public IntPtr hRadio;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct SystemTime
-    {
-        public ushort wYear, wMonth, wDayOfWeek, wDay, wHour, wMinute, wSecond, wMilliseconds;
     }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
@@ -132,24 +167,20 @@ if ($bt) {
         public string szName;
     }
 
-    [DllImport("BluetoothAPIs.dll", SetLastError = true)]
-    private static extern IntPtr BluetoothFindFirstRadio(ref BluetoothFindRadioParams pbtfrp, out IntPtr phRadio);
-
-    [DllImport("BluetoothAPIs.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool BluetoothFindRadioClose(IntPtr hFind);
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SystemTime
+    {
+        public ushort wYear, wMonth, wDayOfWeek, wDay, wHour, wMinute, wSecond, wMilliseconds;
+    }
 
     [DllImport("BluetoothAPIs.dll", SetLastError = true)]
     private static extern IntPtr BluetoothFindFirstDevice(ref BluetoothDeviceSearchParams pbtsp, ref BluetoothDeviceInfo pbtdi);
 
     [DllImport("BluetoothAPIs.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool BluetoothFindDeviceClose(IntPtr hFind);
+    private static extern bool BluetoothFindNextDevice(IntPtr hFind, ref BluetoothDeviceInfo pbtdi);
 
-    [DllImport("kernel32.dll")]
+    [DllImport("BluetoothAPIs.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool CloseHandle(IntPtr hObject);
-
-    [DllImport("user32.dll")]
-    private static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+    private static extern bool BluetoothFindDeviceClose(IntPtr hFind);
 }

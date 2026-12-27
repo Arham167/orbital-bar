@@ -22,7 +22,7 @@ public sealed class KeyboardHook : IDisposable
     private const int VkLWin = 0x5B;
     private const int VkRWin = 0x5C;
     private const int VkControl = 0x11;
-    private const uint InjectedTag = 0x54414200;
+    public const uint InjectedTag = 0x54414200;
 
     private readonly LowLevelKeyboardProc _proc;
     private readonly DispatcherTimer _holdTimer;
@@ -31,6 +31,8 @@ public sealed class KeyboardHook : IDisposable
     private bool _holdTriggered;
     private bool _winDown;
     private bool _winComboUsed;
+    private byte _winVk;
+    private bool _ctrlSpaceDown;
 
     public event Action? OnHoldStart;
     public event Action? OnHoldEnd;
@@ -72,16 +74,19 @@ public sealed class KeyboardHook : IDisposable
             int msg = wParam.ToInt32();
 
             // Hardware Volume keys -> handle ourselves so native Windows Volume OSD never pops up
-            if (msg == WmKeydown && info.vkCode is 0xAD or 0xAE or 0xAF)
+            if (info.vkCode is 0xAD or 0xAE or 0xAF)
             {
-                uint vk = info.vkCode;
-                Dispatcher.CurrentDispatcher.BeginInvoke(() =>
+                if (msg == WmKeydown || msg == WmSyskeydown)
                 {
-                    if (vk == 0xAD) Taskbar.Services.VolumeService.ToggleMute();
-                    else if (vk == 0xAE) Taskbar.Services.VolumeService.AdjustVolume(-0.02f);
-                    else if (vk == 0xAF) Taskbar.Services.VolumeService.AdjustVolume(0.02f);
-                    OnMediaOrVolumeKey?.Invoke();
-                });
+                    uint vk = info.vkCode;
+                    Dispatcher.CurrentDispatcher.BeginInvoke(() =>
+                    {
+                        if (vk == 0xAD) Taskbar.Services.VolumeService.ToggleMute();
+                        else if (vk == 0xAE) Taskbar.Services.VolumeService.AdjustVolume(-0.02f);
+                        else if (vk == 0xAF) Taskbar.Services.VolumeService.AdjustVolume(0.02f);
+                        OnMediaOrVolumeKey?.Invoke();
+                    });
+                }
                 return (IntPtr)1;
             }
 
@@ -91,72 +96,102 @@ public sealed class KeyboardHook : IDisposable
                 Dispatcher.CurrentDispatcher.BeginInvoke(() => OnMediaOrVolumeKey?.Invoke());
             }
 
-            // LWin/RWin solo tap -> inject silent Ctrl tap before KeyUp reaches Windows so Start Menu never triggers
+            // LWin/RWin solo tap -> swallow KeyDown & KeyUp so Start Menu never triggers;
+            // if another key is pressed while Win is held, replay Win down so Win+E/D/R combos still work.
             if ((info.vkCode == VkLWin || info.vkCode == VkRWin) && (uint)info.dwExtraInfo != InjectedTag)
             {
-                if ((msg == WmKeydown || msg == WmSyskeydown) && !_winDown)
+                if ((msg == WmKeydown || msg == WmSyskeydown))
                 {
-                    _winDown = true;
-                    _winComboUsed = false;
+                    if (!_winDown)
+                    {
+                        _winDown = true;
+                        _winComboUsed = false;
+                        _winVk = (byte)info.vkCode;
+                    }
+                    return (IntPtr)1;
                 }
-                else if ((msg == WmKeyup || msg == WmSyskeyup) && _winDown)
+                if ((msg == WmKeyup || msg == WmSyskeyup) && _winDown)
                 {
                     _winDown = false;
-                    if (!_winComboUsed)
+                    if (_winComboUsed)
                     {
-                        keybd_event((byte)VkControl, 0, 0, (UIntPtr)InjectedTag);
-                        keybd_event((byte)VkControl, 0, 0x0002, (UIntPtr)InjectedTag);
+                        keybd_event(_winVk, 0, 0x0002 /* KEYEVENTF_KEYUP */, (UIntPtr)InjectedTag);
+                    }
+                    else
+                    {
                         Dispatcher.CurrentDispatcher.BeginInvoke(() => OnWinTap?.Invoke());
                     }
+                    return (IntPtr)1;
                 }
             }
             else if (_winDown && (msg == WmKeydown || msg == WmSyskeydown) && (uint)info.dwExtraInfo != InjectedTag)
             {
-                _winComboUsed = true;
+                if (!_winComboUsed)
+                {
+                    _winComboUsed = true;
+                    keybd_event(_winVk, 0, 0, (UIntPtr)InjectedTag);
+                }
             }
 
             // Ctrl + Space -> custom Launcher (avoids Windows Alt+Space system menu)
-            if (msg == WmKeydown && info.vkCode == 0x20 /* VK_SPACE */ && (GetAsyncKeyState(0x11) & 0x8000) != 0)
+            if (info.vkCode == 0x20 /* VK_SPACE */ && (uint)info.dwExtraInfo != InjectedTag)
             {
-                Dispatcher.CurrentDispatcher.BeginInvoke(() => OnAltSpace?.Invoke());
-                return (IntPtr)1;
+                bool ctrlOnly = (GetAsyncKeyState(0x11) & 0x8000) != 0
+                             && (GetAsyncKeyState(0x12) & 0x8000) == 0
+                             && (GetAsyncKeyState(0x10) & 0x8000) == 0
+                             && (GetAsyncKeyState(VkLWin) & 0x8000) == 0
+                             && (GetAsyncKeyState(VkRWin) & 0x8000) == 0;
+
+                if (msg == WmKeydown && ctrlOnly)
+                {
+                    if (!_ctrlSpaceDown)
+                    {
+                        _ctrlSpaceDown = true;
+                        Dispatcher.CurrentDispatcher.BeginInvoke(() => OnAltSpace?.Invoke());
+                    }
+                    return (IntPtr)1;
+                }
+                if ((msg == WmKeyup || msg == WmSyskeyup) && _ctrlSpaceDown)
+                {
+                    _ctrlSpaceDown = false;
+                    return (IntPtr)1;
+                }
             }
 
             if (info.vkCode == ConfigService.Current.WheelTriggerVk && (uint)info.dwExtraInfo != InjectedTag)
             {
+                if ((msg == WmKeyup || msg == WmSyskeyup) && _tabDown)
+                {
+                    _tabDown = false;
+                    _holdTimer.Stop();
+                    if (_holdTriggered)
+                    {
+                        _holdTriggered = false;
+                        OnHoldEnd?.Invoke();
+                    }
+                    else
+                    {
+                        SendTabTap();
+                    }
+                    return (IntPtr)1;
+                }
+
                 bool modifiersHeld =
                     (GetAsyncKeyState(0x12) & 0x8000) != 0 || // Alt
                     (GetAsyncKeyState(0x11) & 0x8000) != 0 || // Ctrl
                     (GetAsyncKeyState(0x10) & 0x8000) != 0 || // Shift
-                    (GetAsyncKeyState(0x5B) & 0x8000) != 0;   // LWin
+                    (GetAsyncKeyState(VkLWin) & 0x8000) != 0 ||
+                    (GetAsyncKeyState(VkRWin) & 0x8000) != 0;
 
-                if (!modifiersHeld)
+                if (!modifiersHeld && msg == WmKeydown)
                 {
-                    if (msg == WmKeydown)
+                    if (!_tabDown)
                     {
-                        if (!_tabDown)
-                        {
-                            _tabDown = true;
-                            _holdTriggered = false;
-                            _holdTimer.Start();
-                        }
-                        return (IntPtr)1; // Swallow until we know if tap or hold
+                        _tabDown = true;
+                        _holdTriggered = false;
+                        _holdTimer.Start();
                     }
-                    if (msg == WmKeyup && _tabDown)
-                    {
-                        _tabDown = false;
-                        _holdTimer.Stop();
-                        if (_holdTriggered)
-                        {
-                            _holdTriggered = false;
-                            OnHoldEnd?.Invoke();
-                        }
-                        else
-                        {
-                            SendTabTap();
-                        }
-                        return (IntPtr)1;
-                    }
+                    return (IntPtr)1; // Swallow until we know if tap or hold
                 }
             }
         }

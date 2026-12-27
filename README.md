@@ -15,6 +15,9 @@ A lightweight (~15–30 MB RAM) custom Windows 11 taskbar replacement, GTA V-sty
 
 ![OrbitalBar Idle](Assets/bar-idle.png)
 ![OrbitalBar Media Playing](Assets/bar-media.png)
+![OrbitalBar Media Card](Assets/bar-media-card.jpg)
+![OrbitalBar System Stats](Assets/bar-system-stats.png)
+![OrbitalBar Battery & Power](Assets/battery-power.png)
 
 - **GTA V Radial App Wheel (Hold `` ` `` / `~`):**
   - Quick `` ` `` tap passes through normally; `Alt+~` / `Ctrl+~` / `Shift+~` untouched.
@@ -25,7 +28,8 @@ A lightweight (~15–30 MB RAM) custom Windows 11 taskbar replacement, GTA V-sty
   - Green dot indicator on slices with running windows.
 
 ![OrbitalBar Radial Wheel (Idle)](Assets/wheel-idle.jpg)
-![OrbitalBar Radial Wheel (Selected)](Assets/wheel.jpg)
+![OrbitalBar Radial Wheel (Selected)](Assets/wheel-selected.jpg)
+![OrbitalBar Radial Wheel (Group & Live Preview)](Assets/wheel-group-preview.jpg)
 
 - **Bento Glass App Launcher (`Win` key or `Ctrl + Space`):**
   - 2-column layout with **Pinned Apps**, **All Apps** (Start Menu + Store/UWP), **Recent Files**, **Settings** quick links, and **Sleep / Restart / Shut Down** buttons.
@@ -35,13 +39,31 @@ A lightweight (~15–30 MB RAM) custom Windows 11 taskbar replacement, GTA V-sty
 - **Volume & Media OSD HUD:**
   - Suppresses the native Windows Volume OSD and shows a compact glass HUD with active player icon, track title, and `⏮` / `⏯` / `⏭` controls.
 
-![OrbitalBar OSD Flyout (Media)](Assets/osd-media.jpg)
-![OrbitalBar OSD Flyout (Idle)](Assets/osd-idle.png)
+![OrbitalBar Volume & Media OSD](Assets/osd-volume.png)
+![OrbitalBar Brightness OSD](Assets/osd-brightness.png)
+
+- **Built-in Utility Tools (Extras):**
+  - **Focus Timer:** Floating countdown timer pill with start/stop controls.
+  - **Screen OCR:** Snip any region of the screen to extract text.
+  - **Color Picker:** Eyedropper tool to sample colors anywhere on screen.
+  - **Scratchpad:** Quick floating notes window.
+
+![OrbitalBar Extras Menu](Assets/extras-menu.png)
+![OrbitalBar Focus Timer](Assets/focus-timer.png)
+![OrbitalBar Scratchpad](Assets/scratchpad.jpg)
+
+- **System Flyout, Settings & Onboarding:**
+  - **System Flyout:** Quick-access flyout for system controls.
+  - **Settings Window:** Configure OrbitalBar preferences.
+  - **Onboarding:** First-run setup walkthrough.
+
+![OrbitalBar Settings](Assets/settings.jpg)
 
 ## Quick Start
 
-1. Download `OrbitalBar-v1.0.0.zip` from Releases and extract it anywhere (e.g. `C:\Apps\OrbitalBar`).
-2. Run `OrbitalBar.exe` — it automatically hides the default Windows taskbar and registers itself to **auto-start on Windows login**.
+1. Download `OrbitalBar-Setup.exe` (recommended) or `OrbitalBar-v1.3.0-win-x64.zip` from Releases.
+2. Run the installer (or extract the zip and run `OrbitalBar.exe`) — it automatically hides the default Windows taskbar and registers itself to **auto-start on Windows login**.
+   - *Optional:* Enable **Run as Administrator** in the installer (or launch with `--enable-admin`) so global hotkeys and the Volume OSD work over elevated games and Task Manager.
 3. **Controls:**
    - **Bottom edge hover:** Reveal the floating glass bar.
    - **Hold `` ` `` / `~` (above `Tab`):** Open the radial app wheel; release on a slice to switch/launch.
@@ -53,6 +75,8 @@ A lightweight (~15–30 MB RAM) custom Windows 11 taskbar replacement, GTA V-sty
 ```powershell
 dotnet build Taskbar.csproj
 dotnet publish Taskbar.csproj -c Release -r win-x64 --self-contained false -o publish
+# Or self-contained (used by installer.iss):
+dotnet publish Taskbar.csproj -c Release -r win-x64 --self-contained true -o publish-selfcontained
 ```
 
 Run `publish\OrbitalBar.exe`. Click the **Power** button on the pill anytime to restore the default Windows taskbar and exit.

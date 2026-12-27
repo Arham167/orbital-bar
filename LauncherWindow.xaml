@@ -21,7 +21,6 @@
             <Setter Property="FontSize" Value="12.5" />
             <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Hidden" />
             <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
-            <Setter Property="ScrollViewer.CanContentScroll" Value="False" />
             <EventSetter Event="PreviewMouseWheel" Handler="ListBox_PreviewMouseWheel" />
             <Setter Property="ItemTemplate">
                 <Setter.Value>
@@ -71,19 +70,9 @@
 
         <Border CornerRadius="20"
                 BorderThickness="1"
-                Padding="16">
-            <Border.Background>
-                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                    <GradientStop Color="#E61E2028" Offset="0" />
-                    <GradientStop Color="#DC121318" Offset="1" />
-                </LinearGradientBrush>
-            </Border.Background>
-            <Border.BorderBrush>
-                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                    <GradientStop Color="#55FFFFFF" Offset="0" />
-                    <GradientStop Color="#1AFFFFFF" Offset="1" />
-                </LinearGradientBrush>
-            </Border.BorderBrush>
+                Padding="16"
+                Background="{StaticResource GlassSurfaceBrush}"
+                BorderBrush="{StaticResource GlassSpecularBorderBrush}">
 
         <Grid>
             <Grid.RowDefinitions>
@@ -111,7 +100,7 @@
                           StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                           VerticalAlignment="Center" Margin="0,0,10,0" />
                     <TextBlock Grid.Column="1"
-                               Text="Search apps, files, settings..."
+                               Text="Search apps, files, &gt;commands, or math..."
                                Foreground="#55FFFFFF"
                                FontSize="14"
                                VerticalAlignment="Center"

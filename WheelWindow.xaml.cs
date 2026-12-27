@@ -31,18 +31,43 @@ public partial class WheelWindow : Window
     private System.Windows.Threading.DispatcherTimer? _groupHoverTimer;
     private string? _pendingHoverGroup;
     private bool _pendingHoverBack;
+    private int _chargingSlotIndex = -1;
+    private bool _isContextMenuOpen;
+    private System.Windows.Point _lastHoverMovePos;
     private int _selectedIndex = -1;
     private int _dragIndex = -1;
     private int _dragHoverIndex = -1;
     private List<WheelSlot>? _dragOriginalSlots;
     private System.Windows.Controls.Border? _dragFloatingVisual;
 
+    // Live DWM window preview state
+    private System.Windows.Threading.DispatcherTimer? _previewHoverTimer;
+    private IntPtr _pendingPreviewHwnd = IntPtr.Zero;
+    private string _pendingPreviewTitle = string.Empty;
+    private int _pendingPreviewIndex = -1;
+    private IntPtr _previewThumbId = IntPtr.Zero;
+    private IntPtr _activePreviewHwnd = IntPtr.Zero;
+    private Window? _previewWindow;
+    private System.Windows.Controls.Border? _previewFrame;
+    private System.Windows.Controls.TextBlock? _previewTitleBlock;
+
     public WheelWindow()
     {
         InitializeComponent();
         MouseMove += OnMouseMove;
+        PreviewMouseDown += (_, _) =>
+        {
+            CancelGroupHover();
+            HideWindowPreview();
+        };
         MouseDown += OnMouseDown;
         MouseLeftButtonUp += OnMouseLeftButtonUp;
+        Closed += (_, _) => HideWindowPreview();
+        IsVisibleChanged += (_, e) =>
+        {
+            if (e.NewValue is bool visible && !visible)
+                HideWindowPreview();
+        };
     }
 
     public void OpenWheel()
@@ -67,6 +92,7 @@ public partial class WheelWindow : Window
     public void CloseAndActivate()
     {
         _groupHoverTimer?.Stop();
+        HideWindowPreview();
         if (!IsVisible) return;
         UpdateSelectionFromCursor();
 
@@ -199,6 +225,24 @@ public partial class WheelWindow : Window
                 }
             }
 
+            // Pass 3: Window title fallback (handles UWP apps where ExePath is explorer.exe or AUMID is missing)
+            if (foundHwnd == IntPtr.Zero && string.IsNullOrWhiteSpace(app.Args) && !string.IsNullOrWhiteSpace(app.Label))
+            {
+                foreach (var ow in openWindows)
+                {
+                    if (!matchedHwnds.Contains(ow.hwnd) &&
+                        (ow.title.Equals(app.Label, StringComparison.OrdinalIgnoreCase) ||
+                         ow.title.StartsWith(app.Label + " ", StringComparison.OrdinalIgnoreCase) ||
+                         ow.title.StartsWith(app.Label + " -", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        foundHwnd = ow.hwnd;
+                        foundPid = ow.pid;
+                        matchedHwnds.Add(ow.hwnd);
+                        break;
+                    }
+                }
+            }
+
             if (_currentGroup == null && !string.IsNullOrWhiteSpace(app.Group))
             {
                 if (seenGroups.Add(app.Group))
@@ -215,20 +259,38 @@ public partial class WheelWindow : Window
                 continue;
             }
 
-            _slots.Add(new WheelSlot(app.Label, app, foundHwnd, foundPid, PinnedAppsService.GetIcon(app.ExePath)));
+            var pinnedIcon = PinnedAppsService.GetIcon(app.ExePath);
+            if (pinnedIcon == null && !string.IsNullOrWhiteSpace(app.Aumid))
+                pinnedIcon = PinnedAppsService.GetIconForAumid(app.Aumid);
+
+            _slots.Add(new WheelSlot(app.Label, app, foundHwnd, foundPid, pinnedIcon));
         }
 
         if (_currentGroup == null)
         {
-            // Add remaining open unpinned windows up to 12 total (deduplicate by exact title)
-            var seenLabels = new HashSet<string>(_slots.Select(s => s.Label), StringComparer.OrdinalIgnoreCase);
+            // Add remaining open unpinned windows up to 12 total (deduplicate by Hwnd, Aumid, or ExePath)
+            var seenAumids = new HashSet<string>(
+                _slots.Where(s => !string.IsNullOrWhiteSpace(s.Pinned?.Aumid)).Select(s => s.Pinned!.Aumid),
+                StringComparer.OrdinalIgnoreCase);
+            var seenExePaths = new HashSet<string>(
+                _slots.Where(s => !string.IsNullOrWhiteSpace(s.Pinned?.ExePath) && string.IsNullOrWhiteSpace(s.Pinned?.Args))
+                      .Select(s => s.Pinned!.ExePath),
+                StringComparer.OrdinalIgnoreCase);
+
             foreach (var ow in openWindows)
             {
                 if (_slots.Count >= 12) break;
                 if (matchedHwnds.Contains(ow.hwnd)) continue;
-                if (!seenLabels.Add(ow.title)) continue;
 
-                _slots.Add(new WheelSlot(ow.title, null, ow.hwnd, ow.pid, PinnedAppsService.GetIcon(ow.exePath)));
+                string aumid = GetCachedAumid(ow.hwnd);
+                if (!string.IsNullOrEmpty(aumid) && !seenAumids.Add(aumid)) continue;
+                if (string.IsNullOrEmpty(aumid) && !string.IsNullOrEmpty(ow.exePath) && !seenExePaths.Add(ow.exePath)) continue;
+
+                var icon = PinnedAppsService.GetIcon(ow.exePath);
+                if (icon == null && !string.IsNullOrEmpty(aumid))
+                    icon = PinnedAppsService.GetIconForAumid(aumid);
+
+                _slots.Add(new WheelSlot(ow.title, null, ow.hwnd, ow.pid, icon));
             }
 
             // Always include Show Desktop at top center (index 0 = -90 deg)
@@ -387,34 +449,95 @@ public partial class WheelWindow : Window
         if (selected)
         {
             return new LinearGradientBrush(
-                Color.FromArgb(185, 70, 145, 225),
-                Color.FromArgb(150, 35, 85, 145),
+                Color.FromArgb(205, 85, 165, 245),
+                Color.FromArgb(165, 42, 100, 170),
                 new Point(0, 0),
                 new Point(1, 1));
         }
 
         return new LinearGradientBrush(
-            Color.FromArgb(140, 36, 40, 50),
-            Color.FromArgb(110, 18, 20, 26),
+            Color.FromArgb(175, 38, 42, 54),
+            Color.FromArgb(145, 17, 19, 25),
             new Point(0, 0),
             new Point(1, 1));
     }
 
     private void OnMouseMove(object sender, MouseEventArgs e)
     {
-        UpdateSelectionFromPoint(e.GetPosition(this));
+        var pos = e.GetPosition(this);
+        if (Math.Abs(pos.X - _lastHoverMovePos.X) > 4 || Math.Abs(pos.Y - _lastHoverMovePos.Y) > 4)
+        {
+            _lastHoverMovePos = pos;
+            if (_groupHoverTimer != null && _groupHoverTimer.IsEnabled)
+            {
+                _groupHoverTimer.Stop();
+                _groupHoverTimer.Start();
+                StartGroupHoverCue();
+            }
+        }
+        UpdateSelectionFromPoint(pos);
+    }
+
+    private void CancelGroupHover()
+    {
+        _groupHoverTimer?.Stop();
+        _pendingHoverGroup = null;
+        _pendingHoverBack = false;
+        ResetGroupHoverCue();
+    }
+
+    private void StartGroupHoverCue()
+    {
+        ResetGroupHoverCue();
+        var dur = TimeSpan.FromMilliseconds(300);
+        if (_pendingHoverBack)
+        {
+            CenterLabel.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(1.0, 0.5, dur));
+        }
+        else if (!string.IsNullOrEmpty(_pendingHoverGroup) && _selectedIndex >= 0 && _selectedIndex < _slotIconContainers.Count)
+        {
+            _chargingSlotIndex = _selectedIndex;
+            if (_slotIconContainers[_chargingSlotIndex].RenderTransform is ScaleTransform st)
+            {
+                var ease = new System.Windows.Media.Animation.SineEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseInOut };
+                st.BeginAnimation(ScaleTransform.ScaleXProperty, new System.Windows.Media.Animation.DoubleAnimation(1.24, dur) { EasingFunction = ease });
+                st.BeginAnimation(ScaleTransform.ScaleYProperty, new System.Windows.Media.Animation.DoubleAnimation(1.24, dur) { EasingFunction = ease });
+            }
+        }
+    }
+
+    private void ResetGroupHoverCue()
+    {
+        CenterLabel.BeginAnimation(OpacityProperty, null);
+        CenterLabel.Opacity = 1.0;
+        if (_chargingSlotIndex >= 0 && _chargingSlotIndex < _slotIconContainers.Count)
+        {
+            if (_slotIconContainers[_chargingSlotIndex].RenderTransform is ScaleTransform st)
+            {
+                double target = _chargingSlotIndex == _selectedIndex ? 1.12 : 1.0;
+                st.BeginAnimation(ScaleTransform.ScaleXProperty, new System.Windows.Media.Animation.DoubleAnimation(target, TimeSpan.FromMilliseconds(100)));
+                st.BeginAnimation(ScaleTransform.ScaleYProperty, new System.Windows.Media.Animation.DoubleAnimation(target, TimeSpan.FromMilliseconds(100)));
+            }
+        }
+        _chargingSlotIndex = -1;
     }
 
     private System.Windows.Threading.DispatcherTimer CreateGroupHoverTimer()
     {
         var timer = new System.Windows.Threading.DispatcherTimer
         {
-            Interval = TimeSpan.FromMilliseconds(500)
+            Interval = TimeSpan.FromMilliseconds(300)
         };
         timer.Tick += (_, _) =>
         {
             timer.Stop();
-            if (!IsVisible || _dragIndex >= 0) return;
+            if (!IsVisible || _dragIndex >= 0 || _isContextMenuOpen ||
+                Mouse.LeftButton == MouseButtonState.Pressed ||
+                Mouse.RightButton == MouseButtonState.Pressed)
+            {
+                CancelGroupHover();
+                return;
+            }
             if (_pendingHoverBack)
             {
                 _pendingHoverBack = false;
@@ -427,8 +550,10 @@ public partial class WheelWindow : Window
             }
             else
             {
+                ResetGroupHoverCue();
                 return;
             }
+            ResetGroupHoverCue();
             _selectedIndex = -1;
             BuildSlots();
             RenderWheel();
@@ -494,26 +619,40 @@ public partial class WheelWindow : Window
                     ? _slots[_selectedIndex].Label
                     : (_currentGroup != null ? $"← {_currentGroup}" : "Apps");
 
-                _groupHoverTimer?.Stop();
-                if (_selectedIndex >= 0 && _slots[_selectedIndex].IsGroup && !string.IsNullOrEmpty(_slots[_selectedIndex].GroupName))
+                CancelGroupHover();
+                bool canHover = !_isContextMenuOpen &&
+                                Mouse.LeftButton != MouseButtonState.Pressed &&
+                                Mouse.RightButton != MouseButtonState.Pressed;
+                if (canHover && _selectedIndex >= 0 && _slots[_selectedIndex].IsGroup && !string.IsNullOrEmpty(_slots[_selectedIndex].GroupName))
                 {
+                    HideWindowPreview();
                     _pendingHoverBack = false;
                     _pendingHoverGroup = _slots[_selectedIndex].GroupName;
                     _groupHoverTimer ??= CreateGroupHoverTimer();
                     _groupHoverTimer.Start();
+                    StartGroupHoverCue();
                 }
-                else if (dist <= 48 && _currentGroup != null)
+                else if (canHover && dist <= 48 && _currentGroup != null)
                 {
+                    HideWindowPreview();
                     _pendingHoverGroup = null;
                     _pendingHoverBack = true;
                     _groupHoverTimer ??= CreateGroupHoverTimer();
                     _groupHoverTimer.Start();
+                    StartGroupHoverCue();
+                }
+                else if (canHover && _selectedIndex >= 0 && !_slots[_selectedIndex].IsGroup && _slots[_selectedIndex].Hwnd != IntPtr.Zero)
+                {
+                    ScheduleWindowPreview(_slots[_selectedIndex].Hwnd, _slots[_selectedIndex].Label, _selectedIndex);
                 }
                 else
                 {
-                    _pendingHoverGroup = null;
-                    _pendingHoverBack = false;
+                    HideWindowPreview();
                 }
+            }
+            else
+            {
+                HideWindowPreview();
             }
         }
 
@@ -534,7 +673,7 @@ public partial class WheelWindow : Window
                 }
                 CenterLabel.Text = "Cancel Move";
             }
-            else if (newIndex >= 0 && newIndex < _slots.Count && _slots[newIndex].Pinned != null)
+            else if (newIndex >= 0 && newIndex < _slots.Count && (_slots[newIndex].Pinned != null || _slots[newIndex].IsGroup))
             {
                 if (newIndex != _dragHoverIndex)
                 {
@@ -568,19 +707,9 @@ public partial class WheelWindow : Window
         if (_selectedIndex < 0 || _selectedIndex >= _slots.Count) return;
         var slot = _slots[_selectedIndex];
 
-        if (e.ChangedButton == MouseButton.Left && slot.IsGroup)
+        if (e.ChangedButton == MouseButton.Left && (slot.Pinned != null || slot.IsGroup))
         {
-            _currentGroup = slot.GroupName;
-            _selectedIndex = -1;
-            BuildSlots();
-            RenderWheel();
-            UpdateSelectionFromCursor();
-            e.Handled = true;
-            return;
-        }
-
-        if (e.ChangedButton == MouseButton.Left && slot.Pinned != null)
-        {
+            _groupHoverTimer?.Stop();
             _dragIndex = _selectedIndex;
             _dragHoverIndex = _selectedIndex;
             _dragOriginalSlots = new List<WheelSlot>(_slots);
@@ -592,11 +721,22 @@ public partial class WheelWindow : Window
         else if (e.ChangedButton == MouseButton.Middle && slot.Hwnd != IntPtr.Zero)
         {
             PostMessage(slot.Hwnd, 0x0010 /* WM_CLOSE */, IntPtr.Zero, IntPtr.Zero);
-            BuildSlots();
+            var closedHwnd = slot.Hwnd;
+            _slots.RemoveAll(s => s.Hwnd == closedHwnd);
             RenderWheel();
+            _ = System.Threading.Tasks.Task.Delay(180).ContinueWith(_ =>
+                Dispatcher.BeginInvoke(() =>
+                {
+                    if (IsVisible)
+                    {
+                        BuildSlots();
+                        RenderWheel();
+                    }
+                }));
         }
         else if (e.ChangedButton == MouseButton.Right)
         {
+            _groupHoverTimer?.Stop();
             ShowSlotContextMenu(slot);
         }
     }
@@ -696,6 +836,12 @@ public partial class WheelWindow : Window
     private void ShowSlotContextMenu(WheelSlot slot)
     {
         var menu = CreateDarkContextMenu();
+        menu.Opened += (_, _) =>
+        {
+            _isContextMenuOpen = true;
+            CancelGroupHover();
+        };
+        menu.Closed += (_, _) => _isContextMenuOpen = false;
 
         if (slot.IsGroup && !string.IsNullOrEmpty(slot.GroupName))
         {
@@ -1079,25 +1225,66 @@ public partial class WheelWindow : Window
         RemoveDragFloatingVisual();
         ReleaseMouseCapture();
 
+        if (to == from && origSlots != null && from < origSlots.Count &&
+            origSlots[from].IsGroup && !string.IsNullOrEmpty(origSlots[from].GroupName))
+        {
+            _currentGroup = origSlots[from].GroupName;
+            _selectedIndex = -1;
+            BuildSlots();
+            RenderWheel();
+            UpdateSelectionFromCursor();
+            return;
+        }
+
         if (to >= 0 && to != from && origSlots != null &&
             from < origSlots.Count && to < origSlots.Count &&
-            origSlots[from].Pinned != null && origSlots[to].Pinned != null)
+            (origSlots[from].Pinned != null || origSlots[from].IsGroup) &&
+            (origSlots[to].Pinned != null || origSlots[to].IsGroup))
         {
             var list = PinnedAppsService.Load();
-            var movedPin = origSlots[from].Pinned!;
-            var targetPin = origSlots[to].Pinned!;
-            int idxFrom = list.FindIndex(p => p.Label == movedPin.Label && p.ExePath == movedPin.ExePath && p.Args == movedPin.Args);
-            int idxTo = list.FindIndex(p => p.Label == targetPin.Label && p.ExePath == targetPin.ExePath && p.Args == targetPin.Args);
-            if (idxFrom >= 0 && idxTo >= 0 && idxFrom != idxTo)
+            List<PinnedApp> movingItems;
+            if (origSlots[from].IsGroup && !string.IsNullOrEmpty(origSlots[from].GroupName))
             {
-                var item = list[idxFrom];
-                list.RemoveAt(idxFrom);
-                list.Insert(idxTo, item);
-                PinnedAppsService.Save(list);
-                BuildSlots();
-                RenderWheel();
-                CenterLabel.Text = "Reordered!";
-                return;
+                movingItems = list.Where(p => p.Group.Equals(origSlots[from].GroupName, StringComparison.OrdinalIgnoreCase)).ToList();
+            }
+            else if (origSlots[from].Pinned != null)
+            {
+                var pFrom = origSlots[from].Pinned!;
+                int idxFrom = list.FindIndex(p => p.Label == pFrom.Label && p.ExePath == pFrom.ExePath && p.Args == pFrom.Args);
+                movingItems = idxFrom >= 0 ? new List<PinnedApp> { list[idxFrom] } : new List<PinnedApp>();
+            }
+            else
+            {
+                movingItems = new List<PinnedApp>();
+            }
+
+            PinnedApp? targetItem = null;
+            if (origSlots[to].IsGroup && !string.IsNullOrEmpty(origSlots[to].GroupName))
+            {
+                targetItem = from < to
+                    ? list.LastOrDefault(p => p.Group.Equals(origSlots[to].GroupName, StringComparison.OrdinalIgnoreCase))
+                    : list.FirstOrDefault(p => p.Group.Equals(origSlots[to].GroupName, StringComparison.OrdinalIgnoreCase));
+            }
+            else if (origSlots[to].Pinned != null)
+            {
+                var pTo = origSlots[to].Pinned!;
+                targetItem = list.FirstOrDefault(p => p.Label == pTo.Label && p.ExePath == pTo.ExePath && p.Args == pTo.Args);
+            }
+
+            if (movingItems.Count > 0 && targetItem != null && !movingItems.Contains(targetItem))
+            {
+                foreach (var m in movingItems) list.Remove(m);
+                int insertIdx = list.IndexOf(targetItem);
+                if (insertIdx >= 0)
+                {
+                    if (from < to) insertIdx++;
+                    list.InsertRange(insertIdx, movingItems);
+                    PinnedAppsService.Save(list);
+                    BuildSlots();
+                    RenderWheel();
+                    CenterLabel.Text = "Reordered!";
+                    return;
+                }
             }
         }
 
@@ -1131,20 +1318,58 @@ public partial class WheelWindow : Window
                 title == "Windows Input Experience") return true;
 
             GetWindowThreadProcessId(hwnd, out uint pid);
-            if (pid == 0) return true;
+            if (pid == 0 || pid == (uint)Environment.ProcessId) return true;
+
+            if (GetWindow(hwnd, 4 /* GW_OWNER */) != IntPtr.Zero) return true;
+            const int GWL_EXSTYLE = -20;
+            const int WS_EX_TOOLWINDOW = 0x00000080;
+            if ((GetWindowLong(hwnd, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) != 0) return true;
+
+            if (GetWindowRect(hwnd, out var rect) && (rect.Right - rect.Left <= 0 || rect.Bottom - rect.Top <= 0))
+                return true;
 
             try
             {
                 using var proc = Process.GetProcessById((int)pid);
-                string exe = proc.MainModule?.FileName ?? "";
-                // Skip ApplicationFrameHost wrapper if a pinned UWP app already covers it
-                if (proc.ProcessName.Equals("ApplicationFrameHost", StringComparison.OrdinalIgnoreCase))
-                    return true;
-                result.Add((hwnd, (int)pid, proc.ProcessName, exe, title));
+                int resolvedPid = (int)pid;
+                string resolvedProcName = proc.ProcessName;
+                string exe = TryGetProcessExePath(proc, resolvedPid);
+
+                // For UWP ApplicationFrameHost windows, resolve the hosted child process
+                if (resolvedProcName.Equals("ApplicationFrameHost", StringComparison.OrdinalIgnoreCase))
+                {
+                    int childPid = 0;
+                    EnumChildWindows(hwnd, (childHwnd, _) =>
+                    {
+                        GetWindowThreadProcessId(childHwnd, out uint cPid);
+                        if (cPid != 0 && cPid != pid)
+                        {
+                            childPid = (int)cPid;
+                            return false;
+                        }
+                        return true;
+                    }, IntPtr.Zero);
+
+                    if (childPid != 0)
+                    {
+                        try
+                        {
+                            using var childProc = Process.GetProcessById(childPid);
+                            resolvedPid = childPid;
+                            resolvedProcName = childProc.ProcessName;
+                            var childExe = TryGetProcessExePath(childProc, childPid);
+                            if (!string.IsNullOrEmpty(childExe)) exe = childExe;
+                        }
+                        catch { }
+                    }
+                }
+
+                result.Add((hwnd, resolvedPid, resolvedProcName, exe, title));
             }
             catch
             {
-                // Ignore protected processes
+                // Even if Process.GetProcessById fails, still surface the window by title
+                result.Add((hwnd, (int)pid, "", "", title));
             }
             return true;
         }, IntPtr.Zero);
@@ -1152,11 +1377,57 @@ public partial class WheelWindow : Window
         return result;
     }
 
+    private static string TryGetProcessExePath(Process proc, int pid)
+    {
+        try
+        {
+            return proc.MainModule?.FileName ?? "";
+        }
+        catch
+        {
+            IntPtr hProc = OpenProcess(0x1000 /* PROCESS_QUERY_LIMITED_INFORMATION */, false, pid);
+            if (hProc == IntPtr.Zero) return "";
+            try
+            {
+                var sb = new StringBuilder(1024);
+                int size = sb.Capacity;
+                if (QueryFullProcessImageName(hProc, 0, sb, ref size))
+                    return sb.ToString();
+            }
+            finally
+            {
+                CloseHandle(hProc);
+            }
+            return "";
+        }
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool QueryFullProcessImageName(IntPtr hProcess, int dwFlags, StringBuilder lpExeName, ref int lpdwSize);
+
     private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool EnumChildWindows(IntPtr hWndParent, EnumWindowsProc lpEnumFunc, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);
+
+    [DllImport("user32.dll")]
+    private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RECT { public int Left, Top, Right, Bottom; }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmGetWindowAttribute(IntPtr hwnd, int dwAttribute, out int pvAttribute, int cbAttribute);
@@ -1289,77 +1560,32 @@ public partial class WheelWindow : Window
     [DllImport("ole32.dll")]
     private static extern int PropVariantClear(ref PROPVARIANT pvar);
 
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Dictionary<string, string>> BrowserProfileCache = new(StringComparer.OrdinalIgnoreCase);
-
-    private static string? TryGetBrowserProfileLabel(string exePath, string args)
-    {
-        if (string.IsNullOrEmpty(exePath)) return null;
-        string exeName = System.IO.Path.GetFileNameWithoutExtension(exePath);
-        string? userDataRel = exeName.ToLowerInvariant() switch
-        {
-            "brave" => @"BraveSoftware\Brave-Browser\User Data",
-            "chrome" => @"Google\Chrome\User Data",
-            "msedge" => @"Microsoft\Edge\User Data",
-            _ => null
-        };
-        if (userDataRel == null) return null;
-
-        string profileDir = "Default";
-        const string flag = "--profile-directory=";
-        int idx = args.IndexOf(flag, StringComparison.OrdinalIgnoreCase);
-        if (idx >= 0)
-        {
-            string rest = args[(idx + flag.Length)..].TrimStart();
-            profileDir = rest.StartsWith('"')
-                ? rest[1..Math.Max(1, rest.IndexOf('"', 1))]
-                : rest.Split(' ', StringSplitOptions.RemoveEmptyEntries)[0];
-        }
-
-        var profiles = BrowserProfileCache.GetOrAdd(userDataRel, rel =>
-        {
-            var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            try
-            {
-                string localState = System.IO.Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    rel, "Local State");
-                if (!System.IO.File.Exists(localState)) return map;
-
-                using var doc = System.Text.Json.JsonDocument.Parse(System.IO.File.ReadAllText(localState));
-                if (doc.RootElement.TryGetProperty("profile", out var prof) &&
-                    prof.TryGetProperty("info_cache", out var cache))
-                {
-                    foreach (var entry in cache.EnumerateObject())
-                    {
-                        if (entry.Value.TryGetProperty("name", out var nameEl))
-                        {
-                            string? name = nameEl.GetString();
-                            if (!string.IsNullOrWhiteSpace(name))
-                                map[entry.Name] = name;
-                        }
-                    }
-                }
-            }
-            catch { }
-            return map;
-        });
-
-        string appDisplay = char.ToUpperInvariant(exeName[0]) + exeName[1..];
-        return profiles.TryGetValue(profileDir, out var profileName)
-            ? $"{appDisplay} ({profileName})"
-            : null;
-    }
-
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, string> CmdLineCache = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(int Pid, DateTime StartTimeUtc), string> CmdLineCache = new();
 
     private static string GetCachedCommandLineArgs(int pid, string exePath)
     {
-        return CmdLineCache.GetOrAdd(pid, id =>
+        DateTime startTimeUtc = DateTime.MinValue;
+        try
         {
-            var full = ReadProcessCommandLine(id);
+            using var proc = Process.GetProcessById(pid);
+            startTimeUtc = proc.StartTime.ToUniversalTime();
+        }
+        catch { }
+
+        return CmdLineCache.GetOrAdd((pid, startTimeUtc), key =>
+        {
+            var full = ReadProcessCommandLine(key.Pid);
             if (string.IsNullOrEmpty(full) || string.IsNullOrEmpty(exePath)) return full;
             int idx = full.IndexOf(exePath, StringComparison.OrdinalIgnoreCase);
-            return idx >= 0 ? full[(idx + exePath.Length)..].TrimStart(' ', '"') : full;
+            if (idx >= 0) return full[(idx + exePath.Length)..].TrimStart(' ', '"');
+
+            var fileName = System.IO.Path.GetFileName(exePath);
+            idx = full.IndexOf(fileName, StringComparison.OrdinalIgnoreCase);
+            if (idx >= 0) return full[(idx + fileName.Length)..].TrimStart(' ', '"');
+
+            var baseName = System.IO.Path.GetFileNameWithoutExtension(exePath);
+            idx = full.IndexOf(baseName, StringComparison.OrdinalIgnoreCase);
+            return idx >= 0 ? full[(idx + baseName.Length)..].TrimStart(' ', '"') : full;
         });
     }
 
@@ -1444,5 +1670,250 @@ public partial class WheelWindow : Window
 
     [DllImport("ntdll.dll")]
     private static extern int NtQueryInformationProcess(IntPtr processHandle, int processInformationClass, ref ProcessBasicInformation processInformation, int processInformationLength, out int returnLength);
+
+    #region Live Window Preview (DWM Thumbnail)
+
+    private void ScheduleWindowPreview(IntPtr hwnd, string title, int slotIndex)
+    {
+        if (hwnd == IntPtr.Zero || !IsWindow(hwnd))
+        {
+            HideWindowPreview();
+            return;
+        }
+
+        if (_activePreviewHwnd == hwnd && _previewWindow != null && _previewWindow.IsVisible)
+            return;
+
+        _pendingPreviewHwnd = hwnd;
+        _pendingPreviewTitle = title;
+        _pendingPreviewIndex = slotIndex;
+
+        if (_previewHoverTimer == null)
+        {
+            _previewHoverTimer = new System.Windows.Threading.DispatcherTimer
+            {
+                Interval = TimeSpan.FromMilliseconds(320)
+            };
+            _previewHoverTimer.Tick += (_, _) =>
+            {
+                _previewHoverTimer.Stop();
+                if (!IsVisible || _dragIndex >= 0 || _isContextMenuOpen ||
+                    (_groupHoverTimer != null && _groupHoverTimer.IsEnabled) ||
+                    Mouse.LeftButton == MouseButtonState.Pressed ||
+                    Mouse.RightButton == MouseButtonState.Pressed)
+                {
+                    return;
+                }
+
+                if (_pendingPreviewHwnd != IntPtr.Zero && _pendingPreviewIndex == _selectedIndex)
+                {
+                    ShowWindowPreview(_pendingPreviewHwnd, _pendingPreviewTitle, _pendingPreviewIndex);
+                }
+            };
+        }
+
+        _previewHoverTimer.Stop();
+        _previewHoverTimer.Start();
+    }
+
+    private void ShowWindowPreview(IntPtr sourceHwnd, string title, int slotIndex)
+    {
+        if (!IsWindow(sourceHwnd))
+        {
+            HideWindowPreview();
+            return;
+        }
+
+        var selfHwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+        if (sourceHwnd == selfHwnd)
+        {
+            HideWindowPreview();
+            return;
+        }
+
+        EnsurePreviewWindow();
+        if (_previewWindow == null || _previewFrame == null || _previewTitleBlock == null) return;
+
+        UnregisterPreviewThumbnail();
+
+        var destHwnd = new System.Windows.Interop.WindowInteropHelper(_previewWindow).EnsureHandle();
+        if (destHwnd == IntPtr.Zero) return;
+
+        // Make preview window click-through & non-activating
+        int exStyle = GetWindowLong(destHwnd, -20);
+        SetWindowLong(destHwnd, -20, exStyle | 0x08000000 | 0x00000080 | 0x00000020); // WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TRANSPARENT
+
+        if (DwmRegisterThumbnail(destHwnd, sourceHwnd, out IntPtr thumbId) != 0 || thumbId == IntPtr.Zero)
+        {
+            HideWindowPreview();
+            return;
+        }
+
+        _previewThumbId = thumbId;
+        _activePreviewHwnd = sourceHwnd;
+
+        const double maxThumbW = 248.0;
+        const double maxThumbH = 152.0;
+        const double pad = 10.0;
+        const double titleH = 24.0;
+
+        double thumbW = maxThumbW;
+        double thumbH = maxThumbH;
+        if (DwmQueryThumbnailSourceSize(thumbId, out PSIZE srcSize) == 0 && srcSize.cx > 0 && srcSize.cy > 0)
+        {
+            double aspect = (double)srcSize.cx / srcSize.cy;
+            if (maxThumbW / maxThumbH > aspect)
+            {
+                thumbH = maxThumbH;
+                thumbW = Math.Max(120.0, thumbH * aspect);
+            }
+            else
+            {
+                thumbW = maxThumbW;
+                thumbH = Math.Max(80.0, thumbW / aspect);
+            }
+        }
+
+        double winW = thumbW + pad * 2;
+        double winH = thumbH + pad * 2 + titleH;
+        _previewWindow.Width = winW;
+        _previewWindow.Height = winH;
+        _previewTitleBlock.Text = title;
+
+        // Position beside the wheel on the side of the hovered slice, clamped to work area
+        double angle = _slots.Count > 0 ? (2.0 * Math.PI * slotIndex / _slots.Count) - Math.PI / 2.0 : 0;
+        bool onRight = Math.Cos(angle) >= 0;
+        double targetLeft = onRight ? Left + Width + 12 : Left - winW - 12;
+        double targetTop = Top + (Height - winH) / 2.0 + Math.Sin(angle) * 60.0;
+
+        var wa = SystemParameters.WorkArea;
+        targetLeft = Math.Max(wa.Left + 8, Math.Min(wa.Right - winW - 8, targetLeft));
+        targetTop = Math.Max(wa.Top + 8, Math.Min(wa.Bottom - winH - 8, targetTop));
+
+        _previewWindow.Left = targetLeft;
+        _previewWindow.Top = targetTop;
+        _previewWindow.Show();
+
+        var source = PresentationSource.FromVisual(_previewWindow);
+        double dpiX = source?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
+        double dpiY = source?.CompositionTarget?.TransformToDevice.M22 ?? 1.0;
+
+        var props = new DWM_THUMBNAIL_PROPERTIES
+        {
+            dwFlags = 0x00000001 | 0x00000004 | 0x00000008 | 0x00000010, // RECTDESTINATION | OPACITY | VISIBLE | SOURCECLIENTAREAONLY
+            rcDestination = new RECT
+            {
+                Left = (int)Math.Round(pad * dpiX),
+                Top = (int)Math.Round(pad * dpiY),
+                Right = (int)Math.Round((pad + thumbW) * dpiX),
+                Bottom = (int)Math.Round((pad + thumbH) * dpiY)
+            },
+            opacity = 255,
+            fVisible = true,
+            fSourceClientAreaOnly = true
+        };
+        DwmUpdateThumbnailProperties(thumbId, ref props);
+    }
+
+    private void EnsurePreviewWindow()
+    {
+        if (_previewWindow != null) return;
+
+        _previewTitleBlock = new System.Windows.Controls.TextBlock
+        {
+            Foreground = new SolidColorBrush(Color.FromArgb(240, 255, 255, 255)),
+            FontFamily = new FontFamily("Segoe UI Variable Display, Segoe UI"),
+            FontSize = 11.5,
+            FontWeight = FontWeights.SemiBold,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(10, 0, 10, 8)
+        };
+
+        _previewFrame = new System.Windows.Controls.Border
+        {
+            Background = new SolidColorBrush(Color.FromArgb(228, 20, 20, 26)),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(64, 255, 255, 255)),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(12),
+            Child = _previewTitleBlock
+        };
+
+        _previewWindow = new Window
+        {
+            WindowStyle = WindowStyle.None,
+            AllowsTransparency = true,
+            Background = Brushes.Transparent,
+            Topmost = true,
+            ShowInTaskbar = false,
+            ShowActivated = false,
+            ResizeMode = ResizeMode.NoResize,
+            IsHitTestVisible = false,
+            Content = _previewFrame
+        };
+    }
+
+    private void UnregisterPreviewThumbnail()
+    {
+        if (_previewThumbId != IntPtr.Zero)
+        {
+            DwmUnregisterThumbnail(_previewThumbId);
+            _previewThumbId = IntPtr.Zero;
+        }
+        _activePreviewHwnd = IntPtr.Zero;
+    }
+
+    private void HideWindowPreview()
+    {
+        _previewHoverTimer?.Stop();
+        _pendingPreviewHwnd = IntPtr.Zero;
+        _pendingPreviewIndex = -1;
+        UnregisterPreviewThumbnail();
+        if (_previewWindow != null && _previewWindow.IsVisible)
+        {
+            _previewWindow.Hide();
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PSIZE
+    {
+        public int cx;
+        public int cy;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DWM_THUMBNAIL_PROPERTIES
+    {
+        public int dwFlags;
+        public RECT rcDestination;
+        public RECT rcSource;
+        public byte opacity;
+        [MarshalAs(UnmanagedType.Bool)]
+        public bool fVisible;
+        [MarshalAs(UnmanagedType.Bool)]
+        public bool fSourceClientAreaOnly;
+    }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmRegisterThumbnail(IntPtr hwndDestination, IntPtr hwndSource, out IntPtr phThumbnailId);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmUnregisterThumbnail(IntPtr hThumbnailId);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmUpdateThumbnailProperties(IntPtr hThumbnailId, ref DWM_THUMBNAIL_PROPERTIES ptnProperties);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmQueryThumbnailSourceSize(IntPtr hThumbnailId, out PSIZE pSize);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
+
+    #endregion
 }
 

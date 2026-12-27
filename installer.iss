@@ -1,6 +1,6 @@
 [Setup]
 AppName=OrbitalBar
-AppVersion=1.1.0
+AppVersion=1.3.0
 AppPublisher=OrbitalBar
 DefaultDirName={localappdata}\OrbitalBar
 DefaultGroupName=OrbitalBar
@@ -22,7 +22,12 @@ Name: "{autodesktop}\OrbitalBar"; Filename: "{app}\OrbitalBar.exe"; Tasks: deskt
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Additional icons:"; Flags: unchecked
+Name: "runasadmin"; Description: "Run OrbitalBar as &Administrator (enables hotkeys &amp; Volume OSD over elevated games/Task Manager)"; GroupDescription: "Permissions:"; Flags: unchecked
 
 [Run]
-Filename: "{app}\OrbitalBar.exe"; Description: "Launch OrbitalBar"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\OrbitalBar.exe"; Parameters: "--enable-admin"; Description: "Launch OrbitalBar"; Flags: nowait postinstall skipifsilent; Tasks: runasadmin
+Filename: "{app}\OrbitalBar.exe"; Description: "Launch OrbitalBar"; Flags: nowait postinstall skipifsilent; Tasks: not runasadmin
+
+[UninstallDelete]
+Type: files; Name: "{userstartup}\OrbitalBar.lnk"
 

@@ -10,8 +10,8 @@
         Background="Transparent"
         Topmost="True"
         ShowInTaskbar="False">
-    <Border Background="#F012141B"
-            BorderBrush="#33FFFFFF"
+    <Border Background="{StaticResource GlassSurfaceBrush}"
+            BorderBrush="{StaticResource GlassSpecularBorderBrush}"
             BorderThickness="1"
             CornerRadius="16"
             Padding="24">
@@ -157,6 +157,15 @@
                       FontSize="13"
                       Checked="StartupCheckBox_Changed"
                       Unchecked="StartupCheckBox_Changed"
+                      Margin="0,0,0,10"/>
+
+            <!-- Run as Administrator -->
+            <CheckBox x:Name="RunAsAdminCheckBox"
+                      Content="Run as Administrator (enables hotkeys &amp; OSD over elevated games/Task Manager)"
+                      Foreground="#E5E7EB"
+                      FontSize="13"
+                      Checked="RunAsAdminCheckBox_Changed"
+                      Unchecked="RunAsAdminCheckBox_Changed"
                       Margin="0,0,0,20"/>
 
             <!-- Footer Actions -->

@@ -13,7 +13,35 @@
         ResizeMode="NoResize"
         UseLayoutRounding="True"
         SnapsToDevicePixels="True"
-        RenderOptions.BitmapScalingMode="HighQuality">
+        RenderOptions.BitmapScalingMode="HighQuality"
+        TextOptions.TextFormattingMode="Display">
+    <Window.Resources>
+        <Style x:Key="PillIconButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="BtnBorder"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="10">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="BtnBorder" Property="Background" Value="#24FFFFFF" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="BtnBorder" Property="Background" Value="#38FFFFFF" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
     <Grid Margin="8">
         <!-- Separate shadow layer so DropShadowEffect does not blur bar text -->
         <Border CornerRadius="20" Background="#FF121318">
@@ -32,14 +60,17 @@
             </Border.RenderTransform>
             <Border.Background>
                 <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                    <GradientStop Color="#E620222A" Offset="0" />
-                    <GradientStop Color="#DC121318" Offset="1" />
+                    <GradientStop Color="#D9262A36" Offset="0" />
+                    <GradientStop Color="#CC171922" Offset="0.5" />
+                    <GradientStop Color="#D9111319" Offset="1" />
                 </LinearGradientBrush>
             </Border.Background>
             <Border.BorderBrush>
-                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                    <GradientStop Color="#66FFFFFF" Offset="0" />
-                    <GradientStop Color="#14FFFFFF" Offset="1" />
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                    <GradientStop Color="#88FFFFFF" Offset="0" />
+                    <GradientStop Color="#22FFFFFF" Offset="0.45" />
+                    <GradientStop Color="#0DFFFFFF" Offset="0.75" />
+                    <GradientStop Color="#2EFFFFFF" Offset="1" />
                 </LinearGradientBrush>
             </Border.BorderBrush>
         <Grid>
@@ -48,43 +79,86 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
+            <!-- Top glass sheen (zero CPU, hardware-composited) -->
+            <Border Grid.ColumnSpan="3"
+                    CornerRadius="19"
+                    Margin="-15,1,-15,0"
+                    VerticalAlignment="Top"
+                    Height="22"
+                    IsHitTestVisible="False">
+                <Border.Background>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Color="#20FFFFFF" Offset="0" />
+                        <GradientStop Color="#00FFFFFF" Offset="1" />
+                    </LinearGradientBrush>
+                </Border.Background>
+            </Border>
 
             <!-- LEFT: Media + Volume -->
             <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                 <Border x:Name="MediaPill"
                         VerticalAlignment="Center"
-                        Background="#14FFFFFF"
-                        BorderBrush="#1AFFFFFF"
+                        Background="#18FFFFFF"
                         BorderThickness="1"
                         CornerRadius="12"
                         Padding="10,4"
                         Margin="0,0,8,0"
                         Cursor="Hand"
+                        MouseEnter="MediaPill_MouseEnter"
+                        MouseLeave="MediaPill_MouseLeave"
                         MouseLeftButtonUp="MediaPill_Click"
                         MouseRightButtonUp="MediaPill_RightClick"
-                        ToolTip="Left-click: Play/Pause • Right-click: Media Flyout">
-                    <TextBlock x:Name="MediaText"
-                               Foreground="#E6FFFFFF"
-                               FontFamily="Segoe UI Variable Text, Segoe UI"
-                               FontSize="12.5"
-                               MaxWidth="145"
-                               TextTrimming="CharacterEllipsis"
-                               Text="▶ Media" />
+                        ToolTip="Left-click: Play/Pause • Hover/Right-click: Media Card">
+                    <Border.BorderBrush>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                            <GradientStop Color="#38FFFFFF" Offset="0" />
+                            <GradientStop Color="#12FFFFFF" Offset="1" />
+                        </LinearGradientBrush>
+                    </Border.BorderBrush>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <StackPanel x:Name="WaveformPanel"
+                                    Orientation="Horizontal"
+                                    VerticalAlignment="Center"
+                                    Margin="0,0,6,0"
+                                    Visibility="Collapsed">
+                            <Rectangle x:Name="WaveBar1" Width="2.5" Height="4" RadiusX="1" RadiusY="1" Fill="#E6FFFFFF" VerticalAlignment="Bottom" Margin="0,0,1.5,0" />
+                            <Rectangle x:Name="WaveBar2" Width="2.5" Height="8" RadiusX="1" RadiusY="1" Fill="#E6FFFFFF" VerticalAlignment="Bottom" Margin="0,0,1.5,0" />
+                            <Rectangle x:Name="WaveBar3" Width="2.5" Height="5" RadiusX="1" RadiusY="1" Fill="#E6FFFFFF" VerticalAlignment="Bottom" Margin="0,0,1.5,0" />
+                            <Rectangle x:Name="WaveBar4" Width="2.5" Height="10" RadiusX="1" RadiusY="1" Fill="#E6FFFFFF" VerticalAlignment="Bottom" />
+                        </StackPanel>
+                        <TextBlock x:Name="MediaText"
+                                   Foreground="#E6FFFFFF"
+                                   FontFamily="Segoe UI Variable Text, Segoe UI"
+                                   FontSize="12.5"
+                                   MaxWidth="135"
+                                   TextTrimming="CharacterEllipsis"
+                                   Text="▶ Media" />
+                    </StackPanel>
                 </Border>
 
                 <Border x:Name="VolumePill"
                         VerticalAlignment="Center"
-                        Background="#14FFFFFF"
-                        BorderBrush="#1AFFFFFF"
+                        Background="#18FFFFFF"
                         BorderThickness="1"
                         CornerRadius="12"
-                        Padding="6,3">
+                        Padding="6,3"
+                        MouseEnter="VolumePill_MouseEnter"
+                        MouseLeave="VolumePill_MouseLeave"
+                        MouseWheel="VolumePill_MouseWheel">
+                    <Border.BorderBrush>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                            <GradientStop Color="#38FFFFFF" Offset="0" />
+                            <GradientStop Color="#12FFFFFF" Offset="1" />
+                        </LinearGradientBrush>
+                    </Border.BorderBrush>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="−"
+                        <TextBlock x:Name="VolumeDownBtn"
+                                   Text="−"
                                    Foreground="#CCFFFFFF"
                                    FontSize="12"
                                    Padding="4,0"
                                    Cursor="Hand"
+                                   Visibility="Collapsed"
                                    MouseLeftButtonUp="VolumeDown_Click"
                                    ToolTip="Volume Down" />
                         <TextBlock x:Name="VolumeText"
@@ -93,21 +167,23 @@
                                    Padding="4,0"
                                    Cursor="Hand"
                                    MouseLeftButtonUp="VolumePill_Click"
-                                   ToolTip="Click to Mute / Unmute"
+                                   ToolTip="Click to Mute/Unmute • Scroll to adjust"
                                    Typography.NumeralAlignment="Tabular"
                                    Text="Vol 50%" />
-                        <TextBlock Text="+"
+                        <TextBlock x:Name="VolumeUpBtn"
+                                   Text="+"
                                    Foreground="#CCFFFFFF"
                                    FontSize="12"
                                    Padding="4,0"
                                    Cursor="Hand"
+                                   Visibility="Collapsed"
                                    MouseLeftButtonUp="VolumeUp_Click"
                                    ToolTip="Volume Up" />
                     </StackPanel>
                 </Border>
             </StackPanel>
 
-            <!-- CENTER: Clock & Date -->
+            <!-- CENTER: Clock -->
             <TextBlock x:Name="ClockText"
                        Grid.Column="1"
                        Margin="16,0"
@@ -139,7 +215,7 @@
                                    FontSize="12.5"
                                    Cursor="Hand"
                                    MouseLeftButtonUp="WifiText_Click"
-                                   ToolTip="Toggle Quick Settings (Wi-Fi)"
+                                   ToolTip="Wi-Fi Networks"
                                    Margin="0,0,10,0"
                                    Text="Wi-Fi" />
                         <TextBlock x:Name="BtText"
@@ -148,18 +224,46 @@
                                    FontSize="12.5"
                                    Cursor="Hand"
                                    MouseLeftButtonUp="BtText_Click"
-                                   ToolTip="Toggle Bluetooth"
+                                   ToolTip="Bluetooth Devices"
                                    Margin="0,0,10,0"
                                    Text="BT" />
-                        <TextBlock x:Name="BatteryText"
-                                   VerticalAlignment="Center"
-                                   Foreground="#CCFFFFFF"
-                                   FontSize="12.5"
-                                   Cursor="Hand"
-                                   MouseLeftButtonUp="BatteryText_Click"
-                                   ToolTip="Open Battery Settings"
-                                   Typography.NumeralAlignment="Tabular"
-                                   Text="100%" />
+                        <StackPanel Orientation="Horizontal"
+                                    VerticalAlignment="Center"
+                                    Cursor="Hand"
+                                    MouseLeftButtonUp="BatteryText_Click"
+                                    ToolTip="Battery &amp; Power Mode">
+                            <Grid x:Name="BatteryIconGrid"
+                                  Width="22"
+                                  Height="12"
+                                  Margin="0,0,5,0"
+                                  VerticalAlignment="Center">
+                                <Border Width="19"
+                                        Height="11"
+                                        HorizontalAlignment="Left"
+                                        CornerRadius="2.5"
+                                        BorderBrush="#CCFFFFFF"
+                                        BorderThickness="1.2"
+                                        Padding="1.5">
+                                    <Border x:Name="BatteryFill"
+                                            HorizontalAlignment="Left"
+                                            CornerRadius="1"
+                                            Background="#CCFFFFFF"
+                                            Width="13.6" />
+                                </Border>
+                                <Border Width="2"
+                                        Height="5"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Center"
+                                        CornerRadius="0,1,1,0"
+                                        Background="#CCFFFFFF" />
+                            </Grid>
+                            <TextBlock x:Name="BatteryText"
+                                       VerticalAlignment="Center"
+                                       Foreground="#CCFFFFFF"
+                                       FontSize="12.5"
+                                       Typography.NumeralAlignment="Tabular"
+                                       Text="100%" />
+                        </StackPanel>
                     </StackPanel>
                 </Border>
 
@@ -183,18 +287,35 @@
                                Text="CPU 0%" />
                 </Border>
 
+                <Button x:Name="ExtrasButton"
+                        Style="{StaticResource PillIconButtonStyle}"
+                        Click="ExtrasButton_Click"
+                        ToolTip="Quick Actions (Screenshot, Focus Timer)"
+                        Foreground="#CCFFFFFF"
+                        Width="26"
+                        Height="26"
+                        Margin="0,0,2,0"
+                        VerticalAlignment="Center">
+                    <TextBlock Text="⋯" FontSize="15" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Button>
+
                 <Button x:Name="SettingsButton"
+                        Style="{StaticResource PillIconButtonStyle}"
                         Click="SettingsButton_Click"
                         ToolTip="OrbitalBar Settings"
-                        Background="Transparent"
-                        BorderThickness="0"
                         Foreground="#CCFFFFFF"
                         Width="26"
                         Height="26"
                         Margin="4,0,2,0"
-                        VerticalAlignment="Center"
-                        Cursor="Hand">
-                    <TextBlock Text="⚙" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        VerticalAlignment="Center">
+                    <Path Data="M2,3.5 L12,3.5 M4.5,2 L4.5,5 M2,7 L12,7 M9.5,5.5 L9.5,8.5 M2,10.5 L12,10.5 M5.5,9 L5.5,12"
+                          Width="14"
+                          Height="14"
+                          Stretch="None"
+                          Stroke="#CCFFFFFF"
+                          StrokeThickness="1.6"
+                          StrokeStartLineCap="Round"
+                          StrokeEndLineCap="Round" />
                 </Button>
 
                 <Button x:Name="KillSwitchButton"
@@ -243,22 +364,49 @@
                    Placement="Top"
                    VerticalOffset="-10"
                    AllowsTransparency="True"
-                   StaysOpen="False">
+                   StaysOpen="True">
                 <Border CornerRadius="14"
                         Background="#E614151A"
                         BorderBrush="#33FFFFFF"
                         BorderThickness="1"
                         Padding="14,10"
-                        MinWidth="220">
+                        MinWidth="240"
+                        MouseEnter="MediaPopup_MouseEnter"
+                        MouseLeave="MediaPopup_MouseLeave">
                     <StackPanel>
-                        <TextBlock x:Name="MediaFlyoutTitle"
-                                   Foreground="#F2FFFFFF"
-                                   FontSize="12"
-                                   FontWeight="SemiBold"
-                                   TextTrimming="CharacterEllipsis"
-                                   MaxWidth="210"
-                                   Margin="0,0,0,8"
-                                   Text="No Media Playing" />
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border x:Name="MediaFlyoutArtBorder"
+                                    Grid.Column="0"
+                                    Width="40"
+                                    Height="40"
+                                    CornerRadius="8"
+                                    Background="#1FFFFFFF"
+                                    Margin="0,0,10,0"
+                                    Visibility="Collapsed"
+                                    ClipToBounds="True">
+                                <Image x:Name="MediaFlyoutArt" Stretch="UniformToFill" />
+                            </Border>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock x:Name="MediaFlyoutTitle"
+                                           Foreground="#F2FFFFFF"
+                                           FontSize="12"
+                                           FontWeight="SemiBold"
+                                           TextTrimming="CharacterEllipsis"
+                                           MaxWidth="185"
+                                           Text="No Media Playing" />
+                                <TextBlock x:Name="MediaFlyoutArtist"
+                                           Foreground="#99FFFFFF"
+                                           FontSize="11"
+                                           TextTrimming="CharacterEllipsis"
+                                           MaxWidth="185"
+                                           Visibility="Collapsed"
+                                           Text="" />
+                            </StackPanel>
+                        </Grid>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                             <Border Background="#1FFFFFFF" CornerRadius="10" Padding="12,5" Margin="4,0" Cursor="Hand" MouseLeftButtonUp="MediaPrev_Click">
                                 <TextBlock Text="⏮" Foreground="#F2FFFFFF" FontSize="13" />
@@ -270,6 +418,78 @@
                                 <TextBlock Text="⏭" Foreground="#F2FFFFFF" FontSize="13" />
                             </Border>
                         </StackPanel>
+                    </StackPanel>
+                </Border>
+            </Popup>
+
+            <!-- Extras / Quick Actions Popup -->
+            <Popup x:Name="ExtrasPopup"
+                   PlacementTarget="{Binding ElementName=ExtrasButton}"
+                   Placement="Top"
+                   VerticalOffset="-10"
+                   AllowsTransparency="True"
+                   StaysOpen="False">
+                <Border CornerRadius="14"
+                        Background="#E614151A"
+                        BorderBrush="#33FFFFFF"
+                        BorderThickness="1"
+                        Padding="12,10"
+                        MinWidth="210">
+                    <StackPanel>
+                        <TextBlock Text="SCREENSHOT"
+                                   Foreground="#73FFFFFF"
+                                   FontSize="10"
+                                   FontWeight="SemiBold"
+                                   Margin="4,0,0,4" />
+                        <Border Background="#14FFFFFF" CornerRadius="8" Padding="10,6" Margin="0,2" Cursor="Hand" MouseLeftButtonUp="ExtrasAutoScreenshot_Click">
+                            <TextBlock Text="📷  Full Screen (Auto)" Foreground="#F2FFFFFF" FontSize="12" />
+                        </Border>
+                        <Border Background="#14FFFFFF" CornerRadius="8" Padding="10,6" Margin="0,2" Cursor="Hand" MouseLeftButtonUp="ExtrasManualScreenshot_Click">
+                            <TextBlock Text="✂️  Manual Capture (Snip)" Foreground="#F2FFFFFF" FontSize="12" />
+                        </Border>
+
+                        <TextBlock Text="UTILITIES"
+                                   Foreground="#73FFFFFF"
+                                   FontSize="10"
+                                   FontWeight="SemiBold"
+                                   Margin="4,8,0,4" />
+                        <Border Background="#14FFFFFF" CornerRadius="8" Padding="10,6" Margin="0,2" Cursor="Hand" MouseLeftButtonUp="ExtrasOcr_Click">
+                            <TextBlock Text="🔤  Screen OCR (Copy Text)" Foreground="#F2FFFFFF" FontSize="12" />
+                        </Border>
+                        <Border Background="#14FFFFFF" CornerRadius="8" Padding="10,6" Margin="0,2" Cursor="Hand" MouseLeftButtonUp="ExtrasColorPicker_Click">
+                            <TextBlock Text="🎨  Color Picker (#HEX)" Foreground="#F2FFFFFF" FontSize="12" />
+                        </Border>
+                        <Border Background="#14FFFFFF" CornerRadius="8" Padding="10,6" Margin="0,2" Cursor="Hand" MouseLeftButtonUp="ExtrasScratchpad_Click">
+                            <TextBlock Text="📝  Scratchpad" Foreground="#F2FFFFFF" FontSize="12" />
+                        </Border>
+                        <Border x:Name="ExtrasKeepAwakeBtn" Background="#14FFFFFF" CornerRadius="8" Padding="10,6" Margin="0,2" Cursor="Hand" MouseLeftButtonUp="ExtrasKeepAwake_Click">
+                            <TextBlock x:Name="ExtrasKeepAwakeText" Text="☕  Keep Awake: OFF" Foreground="#F2FFFFFF" FontSize="12" />
+                        </Border>
+
+                        <TextBlock Text="FOCUS TIMER"
+                                   Foreground="#73FFFFFF"
+                                   FontSize="10"
+                                   FontWeight="SemiBold"
+                                   Margin="4,8,0,4" />
+                        <Border Background="#14FFFFFF" CornerRadius="8" Padding="10,6" Margin="0,2" Cursor="Hand" MouseLeftButtonUp="ExtrasFocus25_Click">
+                            <TextBlock Text="⏱  Focus 25m (Pomodoro)" Foreground="#F2FFFFFF" FontSize="12" />
+                        </Border>
+                        <Border Background="#14FFFFFF" CornerRadius="8" Padding="10,6" Margin="0,2" Cursor="Hand" MouseLeftButtonUp="ExtrasFocus15_Click">
+                            <TextBlock Text="⏱  Focus 15m" Foreground="#F2FFFFFF" FontSize="12" />
+                        </Border>
+                        <Border Background="#14FFFFFF" CornerRadius="8" Padding="10,6" Margin="0,2" Cursor="Hand" MouseLeftButtonUp="ExtrasBreak5_Click">
+                            <TextBlock Text="☕  Break 5m" Foreground="#F2FFFFFF" FontSize="12" />
+                        </Border>
+                        <Border x:Name="ExtrasStopTimerBtn"
+                                Visibility="Collapsed"
+                                Background="#28EF4444"
+                                CornerRadius="8"
+                                Padding="10,6"
+                                Margin="0,4,0,0"
+                                Cursor="Hand"
+                                MouseLeftButtonUp="ExtrasStopTimer_Click">
+                            <TextBlock Text="■  Stop Focus Timer" Foreground="#FFFCA5A5" FontSize="12" FontWeight="SemiBold" />
+                        </Border>
                     </StackPanel>
                 </Border>
             </Popup>

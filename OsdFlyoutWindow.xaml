@@ -51,23 +51,13 @@
 
         <Border CornerRadius="20"
                 BorderThickness="1"
-                Padding="18,14">
-            <Border.Background>
-                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                    <GradientStop Color="#EA1E2028" Offset="0" />
-                    <GradientStop Color="#E0121318" Offset="1" />
-                </LinearGradientBrush>
-            </Border.Background>
-            <Border.BorderBrush>
-                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                    <GradientStop Color="#55FFFFFF" Offset="0" />
-                    <GradientStop Color="#1AFFFFFF" Offset="1" />
-                </LinearGradientBrush>
-            </Border.BorderBrush>
+                Padding="18,14"
+                Background="{StaticResource GlassSurfaceBrush}"
+                BorderBrush="{StaticResource GlassSpecularBorderBrush}">
 
             <StackPanel>
                 <!-- Volume Row -->
-                <Grid Margin="0,0,0,14">
+                <Grid x:Name="VolRow" Margin="0,0,0,14">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
@@ -82,7 +72,7 @@
                 </Grid>
 
                 <!-- Media Row (MediaFlyouts-style card with thumbnail preview + vector controls) -->
-                <Border Background="#16FFFFFF" BorderBrush="#1AFFFFFF" BorderThickness="1" CornerRadius="12" Padding="12,10">
+                <Border x:Name="MediaCard" Background="#16FFFFFF" BorderBrush="#1AFFFFFF" BorderThickness="1" CornerRadius="12" Padding="12,10">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />

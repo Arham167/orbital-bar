@@ -23,6 +23,7 @@ public partial class SettingsWindow : Window
         FlyoutDelaySlider.Value = cfg.FlyoutAutoHideMs;
         FlyoutDelayValueText.Text = $"{cfg.FlyoutAutoHideMs} ms";
         StartupCheckBox.IsChecked = cfg.StartWithWindows;
+        RunAsAdminCheckBox.IsChecked = cfg.RunAsAdmin;
         _initializing = false;
 
         PreviewKeyDown += OnPreviewKeyDown;
@@ -110,6 +111,22 @@ public partial class SettingsWindow : Window
         cfg.StartWithWindows = enabled;
         ConfigService.Save(cfg);
         App.SetStartup(enabled);
+    }
+
+    private void RunAsAdminCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_initializing) return;
+        bool enabled = RunAsAdminCheckBox.IsChecked == true;
+        var cfg = ConfigService.Current;
+        cfg.RunAsAdmin = enabled;
+        ConfigService.Save(cfg);
+        if (cfg.StartWithWindows)
+            App.SetStartup(true);
+
+        if (enabled && !App.IsRunningAsAdmin())
+        {
+            App.RelaunchAsAdmin();
+        }
     }
 
     private void ReplayOnboarding_Click(object sender, RoutedEventArgs e)

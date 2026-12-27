@@ -1,6 +1,8 @@
 using System;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Threading;
 using Taskbar.Services;
 
@@ -9,10 +11,13 @@ namespace Taskbar;
 public partial class OsdFlyoutWindow : Window
 {
     private readonly DispatcherTimer _hideTimer;
+    private readonly Native.NativeOsdSuppressor _osdSuppressor;
 
     public OsdFlyoutWindow()
     {
         InitializeComponent();
+        _osdSuppressor = new Native.NativeOsdSuppressor();
+        Closed += (_, _) => _osdSuppressor.Dispose();
         _hideTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(Services.ConfigService.Current.FlyoutAutoHideMs) };
         Services.ConfigService.ConfigChanged += cfg =>
         {
@@ -23,6 +28,25 @@ public partial class OsdFlyoutWindow : Window
             _hideTimer.Stop();
             Hide();
         };
+    }
+
+    public void ShowBrightnessOsd(int percent)
+    {
+        Left = (SystemParameters.PrimaryScreenWidth - Width) / 2.0;
+        Top = 18;
+
+        VolRow.Margin = new Thickness(0);
+        MediaCard.Visibility = Visibility.Collapsed;
+        VolIcon.Text = "☀";
+        VolBar.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x4A, 0x90, 0xE2));
+        VolBar.Value = Math.Clamp(percent, 0, 100);
+        VolLabel.Text = $"{Math.Clamp(percent, 0, 100)}%";
+
+        if (!IsVisible) Show();
+        Native.NativeOsdSuppressor.HideNow();
+        EnsureTopmostNoActivate();
+        _hideTimer.Stop();
+        _hideTimer.Start();
     }
 
     public void ShowOsd()
@@ -41,8 +65,11 @@ public partial class OsdFlyoutWindow : Window
         Left = (SystemParameters.PrimaryScreenWidth - Width) / 2.0;
         Top = 18;
 
+        VolRow.Margin = new Thickness(0, 0, 0, 14);
+        MediaCard.Visibility = Visibility.Visible;
         var vol = VolumeService.Read();
         VolIcon.Text = vol.IsMuted ? "🔇" : "🔊";
+        VolBar.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x4A, 0x90, 0xE2));
         VolBar.Value = vol.IsMuted ? 0 : vol.Percent;
         VolLabel.Text = vol.IsMuted ? "Mute" : $"{vol.Percent}";
 
@@ -73,9 +100,41 @@ public partial class OsdFlyoutWindow : Window
         }
 
         if (!IsVisible) Show();
+        Native.NativeOsdSuppressor.HideNow();
+        EnsureTopmostNoActivate();
         _hideTimer.Stop();
         _hideTimer.Start();
     }
+
+    private void EnsureTopmostNoActivate()
+    {
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero) return;
+
+        int exStyle = GetWindowLong(hwnd, GwlExStyle);
+        if ((exStyle & WsExNoActivate) == 0)
+            SetWindowLong(hwnd, GwlExStyle, exStyle | WsExNoActivate);
+
+        SetWindowPos(hwnd, HwndTopmost, 0, 0, 0, 0, SwpNomove | SwpNosize | SwpNoactivate | SwpShowwindow);
+    }
+
+    private const int GwlExStyle = -20;
+    private const int WsExNoActivate = 0x08000000;
+    private static readonly IntPtr HwndTopmost = new(-1);
+    private const uint SwpNosize = 0x0001;
+    private const uint SwpNomove = 0x0002;
+    private const uint SwpNoactivate = 0x0010;
+    private const uint SwpShowwindow = 0x0040;
+
+    [DllImport("user32.dll")]
+    private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+
+    [DllImport("user32.dll")]
+    private static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint uFlags);
 
     private void Prev_Click(object sender, MouseButtonEventArgs e)
     {

@@ -27,6 +27,9 @@ public sealed class OrbitalConfig
     /// <summary>Whether OrbitalBar starts automatically with Windows.</summary>
     public bool StartWithWindows { get; set; } = true;
 
+    /// <summary>Whether OrbitalBar should run elevated (for hotkeys/OSD over admin games &amp; Task Manager).</summary>
+    public bool RunAsAdmin { get; set; } = false;
+
     /// <summary>Whether the user has completed or skipped the first-run onboarding.</summary>
     public bool HasCompletedOnboarding { get; set; } = false;
 }

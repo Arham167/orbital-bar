@@ -9,74 +9,95 @@
         AllowsTransparency="True"
         Background="Transparent"
         Topmost="True"
-        ShowInTaskbar="False">
-    <Border Background="#F212141B"
-            BorderBrush="#33FFFFFF"
+        ShowInTaskbar="False"
+        MouseLeftButtonDown="Window_MouseLeftButtonDown">
+    <Border Margin="14"
+            Background="{StaticResource GlassSurfaceBrush}"
+            BorderBrush="{StaticResource GlassSpecularBorderBrush}"
             BorderThickness="1"
-            CornerRadius="18"
-            Padding="28">
-        <StackPanel>
-            <!-- Step indicator & Skip -->
-            <Grid Margin="0,0,0,16">
-                <TextBlock x:Name="StepCounterText"
-                           Text="Step 1 of 4"
-                           Foreground="#60A5FA"
-                           FontSize="12"
-                           FontWeight="SemiBold"
-                           VerticalAlignment="Center"/>
-                <Button Content="Skip"
-                        Click="SkipButton_Click"
-                        HorizontalAlignment="Right"
-                        Foreground="#9CA3AF"
-                        Background="Transparent"
-                        BorderThickness="0"
-                        FontSize="12"
-                        Cursor="Hand"/>
-            </Grid>
+            CornerRadius="20">
+        <Border.Effect>
+            <DropShadowEffect Color="#000000" BlurRadius="24" ShadowDepth="6" Opacity="0.55"/>
+        </Border.Effect>
+        <Grid>
+            <!-- Subtle top glass sheen -->
+            <Border Background="{StaticResource GlassSheenBrush}"
+                    CornerRadius="20"
+                    IsHitTestVisible="False"/>
 
-            <!-- Title -->
-            <TextBlock x:Name="StepTitleText"
-                       Text="App Wheel"
-                       Foreground="#F9FAFB"
-                       FontFamily="Segoe UI Variable Display, Segoe UI"
-                       FontSize="22"
-                       FontWeight="Bold"
-                       Margin="0,0,0,10"/>
+            <StackPanel Margin="28">
+                <!-- Step indicator & Skip -->
+                <Grid Margin="0,0,0,18">
+                    <Border Background="{StaticResource GlassSubPillBrush}"
+                            BorderBrush="{StaticResource GlassSubPillBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="10"
+                            Padding="10,4"
+                            HorizontalAlignment="Left"
+                            VerticalAlignment="Center">
+                        <TextBlock x:Name="StepCounterText"
+                                   Text="Step 1 of 6"
+                                   Foreground="#60A5FA"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"/>
+                    </Border>
+                    <Button Content="Skip"
+                            Click="SkipButton_Click"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Center"
+                            Padding="10,4"
+                            Foreground="#9CA3AF"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            FontSize="12"
+                            Cursor="Hand"/>
+                </Grid>
 
-            <!-- Description -->
-            <TextBlock x:Name="StepBodyText"
-                       Text="Hold ` (above Tab) to open the radial App Wheel. Release on a slice to switch or launch. Right-click any slice to pin/unpin, or drag pinned slices to reorder."
-                       Foreground="#D1D5DB"
-                       FontSize="14"
-                       TextWrapping="Wrap"
-                       LineHeight="21"
-                       Margin="0,0,0,24"/>
+                <!-- Title -->
+                <TextBlock x:Name="StepTitleText"
+                           Text="1. App Wheel"
+                           Foreground="#F9FAFB"
+                           FontFamily="Segoe UI Variable Display, Segoe UI"
+                           FontSize="22"
+                           FontWeight="Bold"
+                           Margin="0,0,0,10"/>
 
-            <!-- Navigation -->
-            <Grid>
-                <Button x:Name="BackButton"
-                        Content="Back"
-                        Click="BackButton_Click"
-                        HorizontalAlignment="Left"
-                        Padding="16,8"
-                        Background="#1E212B"
-                        Foreground="#D1D5DB"
-                        BorderBrush="#2E3240"
-                        BorderThickness="1"
-                        Visibility="Collapsed"
-                        Cursor="Hand"/>
-                <Button x:Name="NextButton"
-                        Content="Next"
-                        Click="NextButton_Click"
-                        HorizontalAlignment="Right"
-                        Padding="22,8"
-                        Background="#3B82F6"
-                        Foreground="#FFFFFF"
-                        BorderThickness="0"
-                        FontWeight="SemiBold"
-                        Cursor="Hand"/>
-            </Grid>
-        </StackPanel>
+                <!-- Description -->
+                <TextBlock x:Name="StepBodyText"
+                           Text="Hold ` (above Tab) to open the radial App Wheel. Release on a slice to switch or launch. Right-click any slice to pin/unpin, or drag pinned slices to reorder."
+                           Foreground="#D1D5DB"
+                           FontSize="14"
+                           TextWrapping="Wrap"
+                           LineHeight="22"
+                           Margin="0,0,0,26"/>
+
+                <!-- Navigation -->
+                <Grid>
+                    <Button x:Name="BackButton"
+                            Content="Back"
+                            Click="BackButton_Click"
+                            HorizontalAlignment="Left"
+                            Padding="16,8"
+                            Background="{StaticResource GlassSubPillBrush}"
+                            Foreground="#E5E7EB"
+                            BorderBrush="{StaticResource GlassSubPillBorderBrush}"
+                            BorderThickness="1"
+                            Visibility="Collapsed"
+                            Cursor="Hand"/>
+                    <Button x:Name="NextButton"
+                            Content="Next"
+                            Click="NextButton_Click"
+                            HorizontalAlignment="Right"
+                            Padding="22,8"
+                            Background="#3B82F6"
+                            Foreground="#FFFFFF"
+                            BorderBrush="#60A5FA"
+                            BorderThickness="1"
+                            FontWeight="SemiBold"
+                            Cursor="Hand"/>
+                </Grid>
+            </StackPanel>
+        </Grid>
     </Border>
 </Window>
 

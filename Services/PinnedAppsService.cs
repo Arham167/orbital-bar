@@ -28,16 +28,23 @@ public static class PinnedAppsService
     private static readonly string ConfigPath = Path.Combine(ConfigDir, "pinned.json");
     private static readonly JsonSerializerOptions JsonOpts = new() { WriteIndented = true };
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, ImageSource?> IconCache = new(StringComparer.OrdinalIgnoreCase);
+    private static List<PinnedApp>? _cachedPins;
 
     public static List<PinnedApp> Load()
     {
+        if (_cachedPins != null) return _cachedPins;
+
         try
         {
             if (File.Exists(ConfigPath))
             {
                 var json = File.ReadAllText(ConfigPath);
                 var list = JsonSerializer.Deserialize<List<PinnedApp>>(json);
-                if (list is { Count: > 0 }) return list;
+                if (list is { Count: > 0 })
+                {
+                    _cachedPins = list;
+                    return list;
+                }
             }
         }
         catch
@@ -67,28 +74,42 @@ public static class PinnedAppsService
                 dynamic? shell = shellType != null ? Activator.CreateInstance(shellType) : null;
                 if (shell != null)
                 {
-                    foreach (var lnk in Directory.EnumerateFiles(taskBarPinsDir, "*.lnk"))
+                    try
                     {
-                        if (result.Count >= 10) break;
-                        try
+                        foreach (var lnk in Directory.EnumerateFiles(taskBarPinsDir, "*.lnk"))
                         {
-                            dynamic shortcut = shell.CreateShortcut(lnk);
-                            string target = shortcut.TargetPath as string ?? "";
-                            string args = shortcut.Arguments as string ?? "";
-                            if (string.IsNullOrWhiteSpace(target) || !File.Exists(target)) continue;
-
-                            string key = $"{target}|{args}";
-                            if (!seen.Add(key)) continue;
-
-                            result.Add(new PinnedApp
+                            if (result.Count >= 10) break;
+                            dynamic? shortcut = null;
+                            try
                             {
-                                Label = Path.GetFileNameWithoutExtension(lnk),
-                                ExePath = target,
-                                Args = args,
-                                WorkingDir = shortcut.WorkingDirectory as string ?? ""
-                            });
+                                shortcut = shell.CreateShortcut(lnk);
+                                string target = shortcut.TargetPath as string ?? "";
+                                string args = shortcut.Arguments as string ?? "";
+                                if (string.IsNullOrWhiteSpace(target) || !File.Exists(target)) continue;
+
+                                string key = $"{target}|{args}";
+                                if (!seen.Add(key)) continue;
+
+                                result.Add(new PinnedApp
+                                {
+                                    Label = Path.GetFileNameWithoutExtension(lnk),
+                                    ExePath = target,
+                                    Args = args,
+                                    WorkingDir = shortcut.WorkingDirectory as string ?? ""
+                                });
+                            }
+                            catch { }
+                            finally
+                            {
+                                if (shortcut != null && Marshal.IsComObject(shortcut))
+                                    Marshal.ReleaseComObject(shortcut);
+                            }
                         }
-                        catch { }
+                    }
+                    finally
+                    {
+                        if (Marshal.IsComObject(shell))
+                            Marshal.ReleaseComObject(shell);
                     }
                 }
             }
@@ -98,29 +119,37 @@ public static class PinnedAppsService
         // 2. Fill remaining slots (up to 8) from currently open apps
         try
         {
-            foreach (var proc in Process.GetProcesses())
+            var procs = Process.GetProcesses();
+            try
             {
-                if (result.Count >= 8) break;
-                try
+                foreach (var proc in procs)
                 {
-                    if (proc.MainWindowHandle == IntPtr.Zero) continue;
-                    if (string.IsNullOrWhiteSpace(proc.MainWindowTitle)) continue;
-                    string? exe = proc.MainModule?.FileName;
-                    if (string.IsNullOrWhiteSpace(exe) || !File.Exists(exe)) continue;
-                    if (proc.ProcessName.Equals("OrbitalBar", StringComparison.OrdinalIgnoreCase) ||
-                        proc.ProcessName.Equals("ApplicationFrameHost", StringComparison.OrdinalIgnoreCase))
-                        continue;
-
-                    string key = $"{exe}|";
-                    if (!seen.Add(key)) continue;
-
-                    result.Add(new PinnedApp
+                    if (result.Count >= 8) break;
+                    try
                     {
-                        Label = proc.ProcessName,
-                        ExePath = exe
-                    });
+                        if (proc.MainWindowHandle == IntPtr.Zero) continue;
+                        if (string.IsNullOrWhiteSpace(proc.MainWindowTitle)) continue;
+                        string? exe = proc.MainModule?.FileName;
+                        if (string.IsNullOrWhiteSpace(exe) || !File.Exists(exe)) continue;
+                        if (proc.ProcessName.Equals("OrbitalBar", StringComparison.OrdinalIgnoreCase) ||
+                            proc.ProcessName.Equals("ApplicationFrameHost", StringComparison.OrdinalIgnoreCase))
+                            continue;
+
+                        string key = $"{exe}|";
+                        if (!seen.Add(key)) continue;
+
+                        result.Add(new PinnedApp
+                        {
+                            Label = proc.ProcessName,
+                            ExePath = exe
+                        });
+                    }
+                    catch { }
                 }
-                catch { }
+            }
+            finally
+            {
+                foreach (var proc in procs) proc.Dispose();
             }
         }
         catch { }
@@ -130,6 +159,7 @@ public static class PinnedAppsService
 
     public static void Save(List<PinnedApp> apps)
     {
+        _cachedPins = apps;
         try
         {
             Directory.CreateDirectory(ConfigDir);
@@ -190,17 +220,34 @@ public static class PinnedAppsService
             if (!Directory.Exists(assetsDir)) return null;
 
             string? best = null;
-            foreach (var file in Directory.EnumerateFiles(assetsDir, "*.png"))
+            int bestScore = -1;
+            foreach (var file in Directory.EnumerateFiles(assetsDir, "*.png", SearchOption.AllDirectories))
             {
                 var name = Path.GetFileName(file);
+                if (name.Contains("BadgeLogo", StringComparison.OrdinalIgnoreCase) ||
+                    name.Contains("SplashScreen", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                int score = 0;
                 if (name.Contains("Square44x44Logo", StringComparison.OrdinalIgnoreCase) ||
-                    name.Contains("AppList", StringComparison.OrdinalIgnoreCase) ||
-                    name.Contains("Logo", StringComparison.OrdinalIgnoreCase))
+                    name.Contains("AppList", StringComparison.OrdinalIgnoreCase))
+                    score += 4;
+                else if (name.Contains("Logo", StringComparison.OrdinalIgnoreCase))
+                    score += 1;
+                else
+                    continue;
+
+                if (name.Contains("targetsize-48", StringComparison.OrdinalIgnoreCase) ||
+                    name.Contains("scale-200", StringComparison.OrdinalIgnoreCase))
+                    score += 3;
+                else if (name.Contains("targetsize-32", StringComparison.OrdinalIgnoreCase) ||
+                         name.Contains("scale-150", StringComparison.OrdinalIgnoreCase))
+                    score += 2;
+
+                if (score > bestScore)
                 {
+                    bestScore = score;
                     best = file;
-                    if (name.Contains("targetsize-48", StringComparison.OrdinalIgnoreCase) ||
-                        name.Contains("scale-200", StringComparison.OrdinalIgnoreCase))
-                        break;
                 }
             }
 
@@ -263,6 +310,20 @@ public static class PinnedAppsService
 
         try
         {
+            bool hasDirectExe = !string.IsNullOrWhiteSpace(app.ExePath)
+                && !app.ExePath.Contains("WindowsApps", StringComparison.OrdinalIgnoreCase)
+                && File.Exists(app.ExePath);
+
+            if (!hasDirectExe && !string.IsNullOrWhiteSpace(app.Aumid))
+            {
+                AllowSetForegroundWindow(-1 /* ASFW_ANY */);
+                Process.Start(new ProcessStartInfo("explorer.exe", $"shell:AppsFolder\\{app.Aumid}")
+                {
+                    UseShellExecute = true
+                });
+                return;
+            }
+
             if (app.ExePath.Contains("WindowsApps", StringComparison.OrdinalIgnoreCase))
             {
                 // UWP apps cannot be launched directly from WindowsApps\; use shell:AppsFolder via Get-StartApps
@@ -283,7 +344,11 @@ public static class PinnedAppsService
                 UseShellExecute = true
             };
             if (!string.IsNullOrWhiteSpace(app.WorkingDir))
-                psi.WorkingDirectory = app.WorkingDir;
+            {
+                var expandedDir = Environment.ExpandEnvironmentVariables(app.WorkingDir);
+                if (Directory.Exists(expandedDir))
+                    psi.WorkingDirectory = expandedDir;
+            }
             AllowSetForegroundWindow(-1 /* ASFW_ANY */);
             var proc = Process.Start(psi);
             if (proc != null)
@@ -404,6 +469,64 @@ public static class PinnedAppsService
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool BringWindowToTop(IntPtr hWnd);
+
+    public static ImageSource? GetIconForAumid(string aumid)
+    {
+        if (string.IsNullOrWhiteSpace(aumid)) return null;
+        string cacheKey = "aumid:" + aumid;
+        if (IconCache.TryGetValue(cacheKey, out var cached)) return cached;
+
+        ImageSource? result = null;
+        try
+        {
+            Guid shellItemGuid = new("43826d1e-e718-42ee-bc55-a1e261c37bfe"); // IShellItem
+            int hr = SHCreateItemFromParsingName($"shell:AppsFolder\\{aumid}", IntPtr.Zero, ref shellItemGuid, out var item);
+            if (hr == 0 && item is IShellItemImageFactory factory)
+            {
+                hr = factory.GetImage(new SIZE { cx = 48, cy = 48 }, 0x0 /* SIIGBF_RESIZETOFIT */, out IntPtr hBitmap);
+                if (hr == 0 && hBitmap != IntPtr.Zero)
+                {
+                    try
+                    {
+                        var bmp = Imaging.CreateBitmapSourceFromHBitmap(
+                            hBitmap, IntPtr.Zero, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+                        bmp.Freeze();
+                        result = bmp;
+                    }
+                    finally
+                    {
+                        DeleteObject(hBitmap);
+                    }
+                }
+                Marshal.ReleaseComObject(item);
+            }
+        }
+        catch { }
+
+        IconCache[cacheKey] = result;
+        return result;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SIZE { public int cx; public int cy; }
+
+    [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b")]
+    private interface IShellItemImageFactory
+    {
+        [PreserveSig]
+        int GetImage(SIZE size, int flags, out IntPtr phbm);
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = true)]
+    private static extern int SHCreateItemFromParsingName(
+        [MarshalAs(UnmanagedType.LPWStr)] string pszPath,
+        IntPtr pbc,
+        ref Guid riid,
+        [MarshalAs(UnmanagedType.Interface)] out object ppv);
+
+    [DllImport("gdi32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool DeleteObject(IntPtr hObject);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
